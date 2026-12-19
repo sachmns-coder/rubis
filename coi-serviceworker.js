@@ -32,6 +32,8 @@ if (typeof window === 'undefined') {
     const KEY = 'rubis.coiReload';
     if (window.crossOriginIsolated) { try { sessionStorage.removeItem(KEY); } catch (_) { } return; }
     if (!window.isSecureContext || !('serviceWorker' in navigator)) return;
+    // Dans un cadre (aperçu Claude), l'isolation est impossible : on ne fait rien.
+    try { if (window.top !== window) return; } catch (_) { return; }
     let tried = true; try { tried = sessionStorage.getItem(KEY) === '1'; } catch (_) { } // sans stockage : jamais de rechargement
     const reloadOnce = () => {
       if (tried) return; // évite une boucle si le navigateur refuse l'isolation

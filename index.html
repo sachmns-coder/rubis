@@ -23,6 +23,40 @@ h1,h2,h3{line-height:1.1;margin:0}
 </style>
 </head>
 <body>
+<!-- Affiche à l'écran toute erreur JavaScript, pour pouvoir la signaler facilement -->
+<div id="errbar" class="errbar" role="alert" hidden><p><b>Un problème est survenu.</b> <span id="errmsg"></span></p><button id="errcopy">Copier le détail</button><button id="errclose" aria-label="Fermer">×</button></div>
+<style>
+.errbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:90;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:#2a0b12;color:#fff;border:2px solid #ff6b81;border-radius:14px;padding:10px 12px 10px 16px;font:600 15px/1.4 Nunito,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.errbar[hidden]{display:none}
+.errbar p{margin:0;flex:1 1 260px;overflow-wrap:anywhere}
+.errbar button{min-height:40px;border:0;border-radius:10px;padding:0 14px;font:800 14px Nunito,system-ui,sans-serif;background:#ff6b81;color:#2a0b12;cursor:pointer}
+.errbar #errclose{background:transparent;color:#fff;font-size:22px;padding:0 10px}
+</style>
+<script>
+{
+  const log = [];
+  window.rubisError = err => {
+    const msg = (err && (err.message || err.reason?.message)) || String(err);
+    const detail = [msg, err?.stack || err?.error?.stack || '', 'Page : ' + location.href, 'Navigateur : ' + navigator.userAgent].join('\n');
+    log.push(detail);
+    const bar = document.getElementById('errbar'); if (!bar) return;
+    document.getElementById('errmsg').textContent = msg; bar.hidden = false;
+  };
+  addEventListener('error', e => {
+    if (e.target && e.target !== window) { if (e.target.tagName === 'SCRIPT') window.rubisError(new Error('Script introuvable : ' + e.target.src)); return; }
+    if (e.error || e.message) window.rubisError(e.error || new Error(e.message));
+  }, true);
+  addEventListener('unhandledrejection', e => window.rubisError(e.reason || new Error('Promesse rejetée')));
+  addEventListener('DOMContentLoaded', () => {
+    document.getElementById('errclose').onclick = () => { document.getElementById('errbar').hidden = true; };
+    document.getElementById('errcopy').onclick = async e => {
+      const t = log.join('\n\n');
+      try { await navigator.clipboard.writeText(t); e.target.textContent = 'Copié'; }
+      catch (_) { document.getElementById('errmsg').textContent = t; }
+    };
+  });
+}
+</script>
 
 <style>
 .bar{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px max(16px,calc((100% - 1240px)/2))}
@@ -31,7 +65,8 @@ h1,h2,h3{line-height:1.1;margin:0}
 .brand h1{font-size:26px;font-weight:900;letter-spacing:-.01em}
 .brand span{display:block;font-size:13px;font-weight:700;opacity:.85}
 .tools{display:flex;flex-wrap:wrap;gap:6px}
-.tb{min-height:44px;padding:0 14px;border-radius:12px;border:0;background:rgba(255,255,255,.14);color:#fff;font-weight:800;font-size:15px;display:inline-flex;align-items:center;gap:6px}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%);pointer-events:none}
+.tb{cursor:pointer;min-height:44px;padding:0 14px;border-radius:12px;border:0;background:rgba(255,255,255,.14);color:#fff;font-weight:800;font-size:15px;display:inline-flex;align-items:center;gap:6px}
 .tb:hover{background:rgba(255,255,255,.24)}
 .tb.primary{background:#fff;color:var(--red-d)}
 .tb.primary:hover{background:var(--yel);color:var(--coal)}
@@ -44,7 +79,7 @@ h1,h2,h3{line-height:1.1;margin:0}
     <div><h1>Rubis</h1><span>émulateur 3DS pour Chromebook</span></div>
   </div>
   <div class="tools">
-    <button class="tb primary" id="btnOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Ouvrir un jeu</button>
+    <label class="tb primary" id="btnOpen" for="fileInput" role="button" tabindex="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Ouvrir un jeu</label>
     <button class="tb" id="btnPause" disabled>Pause</button>
     <button class="tb" id="btnReset" disabled>Réinitialiser</button>
     <button class="tb" id="btnSave" disabled title="Sauvegarde rapide de l’état">Sauver l’état</button>
@@ -53,7 +88,7 @@ h1,h2,h3{line-height:1.1;margin:0}
     <button class="tb" id="btnKeys">Commandes</button>
     <button class="tb" id="btnSettings">Réglages</button>
   </div>
-  <input type="file" id="fileInput" accept=".3ds,.cci,.cxi,.7z" hidden>
+  <input type="file" id="fileInput" class="vh" accept=".3ds,.cci,.cxi,.7z,.zip" tabindex="-1" aria-hidden="true">
 </header>
 
 <style>
@@ -86,7 +121,7 @@ canvas.screen{display:block;width:100%;height:auto;background:#000;image-renderi
           <div class="overlay" id="overlay">
             <div class="ov-box">
               <p class="ov-title" id="ovTitle">Aucun jeu chargé</p>
-              <p class="ov-text" id="ovText">Ouvre un fichier .3ds ou .7z, ou glisse-le sur la page.</p>
+              <p class="ov-text" id="ovText">Ouvre un fichier .3ds, .7z ou .zip, ou glisse-le sur la page.</p>
               <div class="progress hidden" id="progress"><i id="progBar"></i></div>
               <div class="ov-actions" id="ovActions"></div>
             </div>
@@ -200,7 +235,7 @@ canvas.screen{display:block;width:100%;height:auto;background:#000;image-renderi
   </style>
   <div class="card" id="gameCard">
     <h2>Jeu</h2>
-    <div class="drop" id="dropHint"><b>Glisse un fichier .3ds ou .7z ici</b><br>ou utilise « Ouvrir un jeu ». Le fichier reste sur ton Chromebook : rien n’est envoyé.</div>
+    <div class="drop" id="dropHint"><b>Glisse un fichier .3ds, .7z ou .zip ici</b><br>ou utilise « Ouvrir un jeu ». Le fichier reste sur ton Chromebook : rien n’est envoyé.</div>
     <div id="gameInfo" class="hidden"></div>
   </div>
   <div class="card">
@@ -242,6 +277,7 @@ dialog::backdrop{background:rgba(10,10,14,.6)}
 .btn.main{background:var(--red);color:#fff;border-color:var(--red)}
 .field{display:grid;gap:6px}
 .field label{font-weight:800}
+.field input[type=range]{accent-color:var(--red)}
 .field select,.field input[type=range]{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px}
 .check{display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px}
 .check input{width:22px;height:22px;accent-color:var(--red)}
@@ -254,7 +290,7 @@ dialog::backdrop{background:rgba(10,10,14,.6)}
   <p>Rubis ne contient aucun jeu, aucun fichier système et aucune clé. Utilise uniquement des copies de jeux que tu possèdes, extraites de ta propre console. Projet indépendant, sans lien avec Nintendo.</p>
 </footer>
 
-<div class="dropzone hidden" id="dropzone">Lâche ton fichier .3ds ou .7z</div>
+<div class="dropzone hidden" id="dropzone">Lâche ton fichier .3ds, .7z ou .zip</div>
 <div class="toast hidden" id="toast" role="status"></div>
 
 <dialog id="dlgKeys">
@@ -294,10 +330,1642 @@ dialog::backdrop{background:rgba(10,10,14,.6)}
   </div>
 </dialog>
 
-<script src="js/rom.js"></script>
-<script src="js/input.js"></script>
-<script src="js/core-demo.js"></script>
+<!-- Code du décompresseur 7z : lancé dans un Web Worker par app.js -->
+<script type="text/plain" id="w7z">
+/*
+ * Rubis 3DS — décodeur d'archives .7z (Web Worker)
+ * ------------------------------------------------
+ * JavaScript pur, aucune dépendance. Gère :
+ *   - les en-têtes 7z normaux et compressés (kEncodedHeader)
+ *   - les méthodes Copy, LZMA et LZMA2 (ce qu'utilise 7-Zip par défaut)
+ *   - les archives « solides » (plusieurs fichiers dans un même bloc)
+ * Pas géré (message d'erreur clair) : chiffrement AES, BCJ/BCJ2, PPMd, BZip2, Zstd.
+ *
+ * Le fichier extrait n'est jamais gardé en entier dans la RAM du worker :
+ * il est assemblé morceau par morceau dans un Blob, que Chrome peut
+ * déporter sur le disque. Important sur un Chromebook avec 4 Go de RAM.
+ *
+ * Messages reçus :  {cmd:'list', file}            -> {type:'list', entries}
+ *                   {cmd:'extract', file, index}  -> {type:'progress'...} puis {type:'done', blob, name, size}
+ */
+'use strict';
+
+/* ---------- Source de données (File dans le worker, autre chose dans les tests) ---------- */
+function fileSource(file) {
+  const fr = new FileReaderSync();
+  return {
+    size: file.size,
+    read(start, len) {
+      return new Uint8Array(fr.readAsArrayBuffer(file.slice(start, start + len)));
+    }
+  };
+}
+
+/* Flux d'entrée séquentiel avec tampon de 4 Mo. */
+class InStream {
+  constructor(src, start, size) {
+    this.src = src; this.pos = start; this.end = start + size;
+    this.buf = new Uint8Array(0); this.i = 0;
+  }
+  refill() {
+    const n = Math.min(4 << 20, this.end - this.pos);
+    if (n <= 0) throw new Error('Archive tronquée (fin de données inattendue)');
+    this.buf = this.src.read(this.pos, n); this.pos += n; this.i = 0;
+  }
+  byte() {
+    if (this.i >= this.buf.length) this.refill();
+    return this.buf[this.i++];
+  }
+}
+
+/* ---------- Lecteur d'octets pour les en-têtes ---------- */
+class ByteReader {
+  constructor(u8) { this.d = u8; this.p = 0; }
+  u8() { if (this.p >= this.d.length) throw new Error('En-tête 7z invalide'); return this.d[this.p++]; }
+  u32() { const d = this.d, p = this.p; this.p += 4; return (d[p] | d[p + 1] << 8 | d[p + 2] << 16 | d[p + 3] << 24) >>> 0; }
+  u64() { const lo = this.u32(), hi = this.u32(); return hi * 4294967296 + lo; }
+  num() {                      // entier à longueur variable du format 7z
+    const first = this.u8(); let mask = 0x80, v = 0;
+    for (let i = 0; i < 8; i++) {
+      if ((first & mask) === 0) return v + (first & (mask - 1)) * 2 ** (8 * i);
+      v += this.u8() * 2 ** (8 * i); mask >>= 1;
+    }
+    return v;
+  }
+  bytes(n) { const b = this.d.subarray(this.p, this.p + n); this.p += n; return b; }
+  bits(n) { const v = []; let m = 0, b = 0; for (let i = 0; i < n; i++) { if (!m) { b = this.u8(); m = 0x80; } v.push(!!(b & m)); m >>= 1; } return v; }
+  digests(n) { const all = this.u8(); const def = all ? new Array(n).fill(true) : this.bits(n); for (let i = 0; i < n; i++) if (def[i]) this.u32(); return def; }
+}
+
+const ID = { End: 0, Header: 1, ArchiveProps: 2, AddStreams: 3, MainStreams: 4, FilesInfo: 5, PackInfo: 6, UnpackInfo: 7,
+  SubStreams: 8, Size: 9, CRC: 10, Folder: 11, CodersUnpackSize: 12, NumUnpackStream: 13, EmptyStream: 14,
+  EmptyFile: 15, Name: 17, EncodedHeader: 23, Dummy: 25 };
+
+/* ---------- Parsing des en-têtes ---------- */
+function parseStreamsInfo(r) {
+  const si = { packPos: 0, packSizes: [], folders: [], subSizes: null, subCounts: null };
+  for (;;) {
+    const id = r.num();
+    if (id === ID.End) break;
+    if (id === ID.PackInfo) {
+      si.packPos = r.num(); const n = r.num();
+      for (;;) {
+        const t = r.num(); if (t === ID.End) break;
+        if (t === ID.Size) for (let i = 0; i < n; i++) si.packSizes.push(r.num());
+        else if (t === ID.CRC) r.digests(n);
+        else throw new Error('PackInfo inconnu ' + t);
+      }
+    } else if (id === ID.UnpackInfo) {
+      if (r.num() !== ID.Folder) throw new Error('UnpackInfo invalide');
+      const nf = r.num(); if (r.u8() !== 0) throw new Error('Dossiers externes non gérés');
+      for (let i = 0; i < nf; i++) si.folders.push(parseFolder(r));
+      if (r.num() !== ID.CodersUnpackSize) throw new Error('Tailles manquantes');
+      for (const f of si.folders) for (let j = 0; j < f.numOut; j++) f.unpackSizes.push(r.num());
+      for (;;) {
+        const t = r.num(); if (t === ID.End) break;
+        if (t === ID.CRC) { const def = r.digests(nf); def.forEach((d, i) => si.folders[i].crc = d); }
+        else throw new Error('UnpackInfo inconnu ' + t);
+      }
+    } else if (id === ID.SubStreams) {
+      parseSubStreams(r, si);
+    } else throw new Error('StreamsInfo inconnu ' + id);
+  }
+  // Index du premier flux compressé de chaque dossier
+  let k = 0; for (const f of si.folders) { f.firstPack = k; k += f.packed.length; }
+  if (!si.subCounts) { si.subCounts = si.folders.map(() => 1); si.subSizes = si.folders.map(folderSize); }
+  return si;
+}
+
+function parseFolder(r) {
+  const f = { coders: [], bind: [], packed: [], unpackSizes: [], numOut: 0, numIn: 0, crc: false };
+  const nc = r.num();
+  for (let i = 0; i < nc; i++) {
+    const flag = r.u8();
+    if (flag & 0x80) throw new Error('Méthodes alternatives non gérées');
+    const idb = r.bytes(flag & 0x0f);
+    const c = { id: Array.from(idb, b => b.toString(16).padStart(2, '0')).join(''), nIn: 1, nOut: 1, props: null };
+    if (flag & 0x10) { c.nIn = r.num(); c.nOut = r.num(); }
+    if (flag & 0x20) c.props = r.bytes(r.num()).slice();
+    f.coders.push(c); f.numIn += c.nIn; f.numOut += c.nOut;
+  }
+  for (let i = 0; i < f.numOut - 1; i++) f.bind.push({ inI: r.num(), outI: r.num() });
+  const np = f.numIn - f.bind.length;
+  if (np === 1) { for (let i = 0; i < f.numIn; i++) if (!f.bind.some(b => b.inI === i)) { f.packed.push(i); break; } }
+  else for (let i = 0; i < np; i++) f.packed.push(r.num());
+  return f;
+}
+
+function folderSize(f) {
+  for (let i = f.numOut - 1; i >= 0; i--) if (!f.bind.some(b => b.outI === i)) return f.unpackSizes[i];
+  return 0;
+}
+
+function parseSubStreams(r, si) {
+  const counts = si.folders.map(() => 1);
+  let id = r.num();
+  if (id === ID.NumUnpackStream) { for (let i = 0; i < counts.length; i++) counts[i] = r.num(); id = r.num(); }
+  const sizes = [];
+  si.folders.forEach((f, i) => {
+    if (!counts[i]) return;
+    let sum = 0;
+    if (id === ID.Size) for (let j = 1; j < counts[i]; j++) { const s = r.num(); sizes.push(s); sum += s; }
+    sizes.push(folderSize(f) - sum);
+  });
+  if (id === ID.Size) id = r.num();
+  while (id !== ID.End) {
+    if (id === ID.CRC) {
+      let n = 0; si.folders.forEach((f, i) => { if (!(counts[i] === 1 && f.crc)) n += counts[i]; });
+      r.digests(n);
+    } else throw new Error('SubStreams inconnu ' + id);
+    id = r.num();
+  }
+  si.subCounts = counts; si.subSizes = sizes;
+}
+
+function parseFiles(r) {
+  const n = r.num();
+  const files = Array.from({ length: n }, () => ({ name: '', empty: false, dir: false }));
+  let emptyStream = null;
+  for (;;) {
+    const t = r.num(); if (t === ID.End) break;
+    const size = r.num(), start = r.p;
+    if (t === ID.EmptyStream) {
+      emptyStream = r.bits(n); emptyStream.forEach((e, i) => { files[i].empty = e; files[i].dir = e; });
+    } else if (t === ID.EmptyFile) {
+      const ne = emptyStream ? emptyStream.filter(Boolean).length : 0;
+      const ef = r.bits(ne); let k = 0;
+      files.forEach(f => { if (f.empty) f.dir = !ef[k++]; });
+    } else if (t === ID.Name) {
+      if (r.u8() !== 0) throw new Error('Noms externes non gérés');
+      for (const f of files) {
+        let s = '';
+        for (;;) { const c = r.d[r.p] | r.d[r.p + 1] << 8; r.p += 2; if (!c) break; s += String.fromCharCode(c); }
+        f.name = s;
+      }
+    }
+    r.p = start + size;
+  }
+  return files;
+}
+
+/* Lit l'archive entière (en-têtes seulement) et renvoie la liste des fichiers. */
+function openArchive(src) {
+  const sig = src.read(0, 32);
+  const magic = [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c];
+  if (!magic.every((b, i) => sig[i] === b)) throw new Error("Ce fichier n'est pas une archive .7z");
+  const sr = new ByteReader(sig); sr.p = 12;
+  const nextOff = sr.u64(), nextSize = sr.u64();
+  if (!nextSize) throw new Error('Archive vide');
+  let hdr = src.read(32 + nextOff, nextSize);
+  for (let guard = 0; guard < 4; guard++) {
+    const r = new ByteReader(hdr);
+    const id = r.num();
+    if (id === ID.EncodedHeader) {
+      const si = parseStreamsInfo(r);
+      hdr = decodeFolderToMemory(src, si, 0);
+      continue;
+    }
+    if (id !== ID.Header) throw new Error('En-tête 7z inconnu');
+    let si = null, files = [];
+    for (;;) {
+      const t = r.num(); if (t === ID.End) break;
+      if (t === ID.ArchiveProps) { for (;;) { const p = r.num(); if (!p) break; r.bytes(r.num()); } }
+      else if (t === ID.AddStreams) parseStreamsInfo(r);
+      else if (t === ID.MainStreams) si = parseStreamsInfo(r);
+      else if (t === ID.FilesInfo) files = parseFiles(r);
+      else throw new Error('Header inconnu ' + t);
+    }
+    // Associer chaque fichier non vide à son dossier et à sa position dans le dossier
+    let fi = 0, sub = 0, offset = 0, inFolder = 0;
+    const entries = [];
+    files.forEach((f, idx) => {
+      if (f.empty) { entries.push({ index: idx, name: f.name, size: 0, dir: f.dir, folder: -1 }); return; }
+      while (si && fi < si.folders.length && inFolder >= si.subCounts[fi]) { fi++; inFolder = 0; offset = 0; }
+      const size = si.subSizes[sub++];
+      entries.push({ index: idx, name: f.name, size, dir: false, folder: fi, offset });
+      offset += size; inFolder++;
+    });
+    return { si, entries };
+  }
+  throw new Error('En-têtes imbriqués trop profonds');
+}
+
+/* ---------- Décompression d'un dossier ---------- */
+const METHOD = { '00': 'Copy', '030101': 'LZMA', '21': 'LZMA2', '06f10701': 'AES', '03030103': 'BCJ', '0303011b': 'BCJ2',
+  '030401': 'PPMd', '040108': 'Deflate', '040202': 'BZip2', '04f71101': 'Zstd' };
+
+function packStart(si, f) {
+  let pos = 32 + si.packPos;
+  for (let i = 0; i < f.firstPack; i++) pos += si.packSizes[i];
+  return pos;
+}
+
+/* Décode le dossier `fi` et envoie la sortie à sink.write(u8, a, b). sink.write renvoie false pour arrêter. */
+function decodeFolder(src, si, fi, sink) {
+  const f = si.folders[fi];
+  const names = () => f.coders.map(c => METHOD[c.id] || c.id).join(' + ');
+  let coder = f.coders[0], outSize = folderSize(f), filter = null;
+  // Cas « filtre + compresseur » : BCJ x86 branché sur LZMA/LZMA2 (ce que font py7zr et 7-Zip pour les .exe)
+  // (chaque codeur a 1 entrée et 1 sortie : codeur k = entrée k = sortie k)
+  if (f.coders.length === 2 && f.bind.length === 1 && f.coders.every(c => c.nIn === 1 && c.nOut === 1)) {
+    const ci = f.packed[0], fiI = 1 - ci;              // compresseur = celui qui lit le flux compressé
+    if (METHOD[f.coders[fiI].id] !== 'BCJ' || f.bind[0].inI !== fiI || f.bind[0].outI !== ci)
+      throw new Error('Méthode de compression non gérée : ' + names() + '. Recompresse en LZMA2 (réglage par défaut de 7-Zip).');
+    coder = f.coders[ci]; outSize = f.unpackSizes[ci];
+    filter = new BcjX86(sink); sink = filter;
+  } else if (f.coders.length !== 1) {
+    throw new Error('Méthode de compression non gérée : ' + names() + '. Recompresse en LZMA2 (réglage par défaut de 7-Zip).');
+  }
+  const m = METHOD[coder.id];
+  const input = new InStream(src, packStart(si, f), si.packSizes[f.firstPack]);
+  if (m === 'Copy') {
+    let left = outSize;
+    while (left > 0) {
+      if (input.i >= input.buf.length) input.refill();
+      const n = Math.min(left, input.buf.length - input.i);
+      if (sink.write(input.buf, input.i, input.i + n) === false) return;
+      input.i += n; left -= n;
+    }
+  } else if (m === 'LZMA') {
+    const p = coder.props, dict = (p[1] | p[2] << 8 | p[3] << 16 | p[4] << 24) >>> 0;
+    const dec = new LzmaDecoder(Math.max(Math.min(dict, outSize + 4096), 4096), sink);
+    dec.setProps(p[0]); dec.reset(); dec.rcInit(input);
+    dec.decode(input, outSize, true);
+    dec.win.flush();
+  } else if (m === 'LZMA2') {
+    const b = coder.props[0];
+    const dict = b >= 40 ? 0xffffffff : (2 | (b & 1)) * 2 ** ((b >> 1) + 11);
+    decodeLzma2(input, Math.min(dict, outSize + 4096, 0x60000000), sink);
+  } else if (m === 'AES' || f.coders.some(c => METHOD[c.id] === 'AES')) {
+    throw new Error('Archive protégée par mot de passe : non gérée.');
+  } else {
+    throw new Error('Méthode de compression non gérée : ' + names() + '. Recompresse en LZMA2 (réglage par défaut de 7-Zip).');
+  }
+  if (filter) filter.end();
+}
+
+/* Filtre BCJ x86 en flux (d'après xz/liblzma simple/x86.c, domaine public). */
+class BcjX86 {
+  constructor(sink) { this.sink = sink; this.carry = new Uint8Array(0); this.now = 0; this.prevMask = 0; this.prevPos = -5; this.stop = false; }
+  write(u8, a, b) {
+    if (this.stop) return false;
+    const data = new Uint8Array(this.carry.length + (b - a));
+    data.set(this.carry); data.set(u8.subarray(a, b), this.carry.length);
+    const n = this.code(data);
+    this.carry = data.slice(n);
+    if (n && this.sink.write(data, 0, n) === false) { this.stop = true; return false; }
+    return true;
+  }
+  end() { if (!this.stop && this.carry.length) this.sink.write(this.carry, 0, this.carry.length); }
+  code(buf) {
+    const ALLOWED = [1, 1, 1, 0, 1, 0, 0, 0], BITNUM = [0, 1, 2, 2, 3, 3, 3, 3];
+    const ms = v => v === 0 || v === 0xff;
+    const size = buf.length; if (size < 5) return 0;
+    let prevMask = this.prevMask, prevPos = this.prevPos; const now = this.now;
+    if (now - prevPos > 5) prevPos = now - 5;
+    const limit = size - 5; let i = 0;
+    while (i <= limit) {
+      let b = buf[i];
+      if (b !== 0xe8 && b !== 0xe9) { i++; continue; }
+      const off = now + i - prevPos; prevPos = now + i;
+      if (off > 5) prevMask = 0; else for (let k = 0; k < off; k++) { prevMask &= 0x77; prevMask <<= 1; }
+      b = buf[i + 4];
+      if (ms(b) && ALLOWED[(prevMask >> 1) & 7] && (prevMask >> 1) < 0x10) {
+        let src = ((b << 24) | (buf[i + 3] << 16) | (buf[i + 2] << 8) | buf[i + 1]) >>> 0, dest;
+        for (;;) {
+          dest = (src - (now + i + 5)) >>> 0;
+          if (prevMask === 0) break;
+          const j = BITNUM[prevMask >> 1];
+          b = (dest >>> (24 - j * 8)) & 0xff;
+          if (!ms(b)) break;
+          src = (dest ^ (2 ** (32 - j * 8) - 1)) >>> 0;
+        }
+        buf[i + 4] = ((dest >>> 24) & 1) ? 0xff : 0x00;
+        buf[i + 3] = (dest >>> 16) & 0xff; buf[i + 2] = (dest >>> 8) & 0xff; buf[i + 1] = dest & 0xff;
+        i += 5; prevMask = 0;
+      } else {
+        i++; prevMask |= 1; if (ms(b)) prevMask |= 0x10;
+      }
+    }
+    this.prevMask = prevMask; this.prevPos = prevPos; this.now = now + i;
+    return i;
+  }
+}
+
+function decodeFolderToMemory(src, si, fi) {
+  const out = new Uint8Array(folderSize(si.folders[fi])); let o = 0;
+  decodeFolder(src, si, fi, { write(u8, a, b) { out.set(u8.subarray(a, b), o); o += b - a; } });
+  return out;
+}
+
+/* ---------- Fenêtre de sortie (dictionnaire circulaire) ---------- */
+class OutWindow {
+  constructor(size, sink) {
+    this.size = size; this.buf = new Uint8Array(size); this.pos = 0; this.full = false;
+    this.flushed = 0; this.total = 0; this.sink = sink; this.stop = false;
+  }
+  flush() {
+    if (this.pos > this.flushed && !this.stop) {
+      if (this.sink.write(this.buf, this.flushed, this.pos) === false) this.stop = true;
+    }
+    this.flushed = this.pos;
+  }
+  wrap() { this.flush(); this.pos = 0; this.flushed = 0; this.full = true; }
+  resetDict() { this.flush(); this.pos = 0; this.flushed = 0; this.full = false; }
+}
+
+/* ---------- Décodeur LZMA (d'après la spécification d'Igor Pavlov, domaine public) ---------- */
+const STATES = 12, POS_BITS_MAX = 4, END_POS_MODEL = 14, FULL_DIST = 128, ALIGN_BITS = 4;
+
+class LzmaDecoder {
+  constructor(dictSize, sink) {
+    this.win = new OutWindow(dictSize, sink);
+    this.dictSize = dictSize;
+    this.isMatch = new Uint16Array(STATES << POS_BITS_MAX);
+    this.isRep = new Uint16Array(STATES); this.isRepG0 = new Uint16Array(STATES);
+    this.isRepG1 = new Uint16Array(STATES); this.isRepG2 = new Uint16Array(STATES);
+    this.isRep0Long = new Uint16Array(STATES << POS_BITS_MAX);
+    this.posSlot = new Uint16Array(4 << 6);
+    this.posDec = new Uint16Array(1 + FULL_DIST - END_POS_MODEL);
+    this.align = new Uint16Array(1 << ALIGN_BITS);
+    this.lenDec = new Uint16Array(514); this.repLenDec = new Uint16Array(514);
+    this.lit = null; this.lc = 0; this.lp = 0; this.pb = 0;
+    this.range = 0; this.code = 0;
+  }
+  setProps(d) {
+    if (d >= 225) throw new Error('Propriétés LZMA invalides');
+    this.lc = d % 9; d = (d / 9) | 0; this.lp = d % 5; this.pb = (d / 5) | 0;
+    const n = 0x300 << (this.lc + this.lp);
+    if (!this.lit || this.lit.length !== n) this.lit = new Uint16Array(n);
+  }
+  reset() {
+    for (const a of [this.isMatch, this.isRep, this.isRepG0, this.isRepG1, this.isRepG2, this.isRep0Long,
+      this.posSlot, this.posDec, this.align, this.lenDec, this.repLenDec, this.lit]) a.fill(1024);
+    this.state = 0; this.rep0 = this.rep1 = this.rep2 = this.rep3 = 0;
+  }
+  rcInit(inp) {
+    this.code = 0; this.range = 0xffffffff;
+    if (inp.byte() !== 0) throw new Error('Flux LZMA corrompu');
+    for (let i = 0; i < 4; i++) this.code = ((this.code << 8) | inp.byte()) >>> 0;
+  }
+  /* Décode jusqu'à `limit` octets de sortie (ou le marqueur de fin si allowEnd). */
+  decode(inp, limit, allowEnd) {
+    const win = this.win, buf = win.buf, wsize = win.size;
+    const lc = this.lc, lpMask = (1 << this.lp) - 1, pbMask = (1 << this.pb) - 1;
+    const isMatch = this.isMatch, isRep = this.isRep, isRepG0 = this.isRepG0, isRepG1 = this.isRepG1,
+      isRepG2 = this.isRepG2, isRep0Long = this.isRep0Long, lit = this.lit;
+    let range = this.range, code = this.code;
+    let state = this.state, rep0 = this.rep0, rep1 = this.rep1, rep2 = this.rep2, rep3 = this.rep3;
+    let pos = win.pos, total = win.total;
+    const end = total + limit;
+    const CHUNK = 1 << 22;
+
+    // --- primitives du décodeur d'intervalle (inlinées via fermetures locales) ---
+    const bit = (p, i) => {
+      const v = p[i], bound = (range >>> 11) * v;
+      let b;
+      if (code < bound) { range = bound; p[i] = v + ((2048 - v) >> 5); b = 0; }
+      else { range -= bound; code -= bound; p[i] = v - (v >> 5); b = 1; }
+      if (range < 16777216) { range = (range * 256) >>> 0; code = ((code * 256) + inp.byte()) >>> 0; }
+      return b;
+    };
+    const tree = (p, off, n) => { let m = 1; for (let i = 0; i < n; i++) m = (m << 1) + bit(p, off + m); return m - (1 << n); };
+    const rtree = (p, off, n) => { let m = 1, s = 0; for (let i = 0; i < n; i++) { const b = bit(p, off + m); m = (m << 1) + b; s |= b << i; } return s; };
+    const direct = n => {
+      let res = 0;
+      for (let i = 0; i < n; i++) {
+        range = range >>> 1;
+        let b = 0; if (code >= range) { code -= range; b = 1; }
+        res = res * 2 + b;
+        if (range < 16777216) { range = (range * 256) >>> 0; code = ((code * 256) + inp.byte()) >>> 0; }
+      }
+      return res;
+    };
+    const len = (p, ps) => {
+      if (!bit(p, 0)) return tree(p, 2 + (ps << 3), 3);
+      if (!bit(p, 1)) return 8 + tree(p, 130 + (ps << 3), 3);
+      return 16 + tree(p, 258, 8);
+    };
+    const getByte = d => buf[d <= pos ? pos - d : wsize - d + pos];
+    const put = b => {
+      buf[pos++] = b; total++;
+      if (pos === wsize) { win.pos = pos; win.wrap(); pos = 0; }
+    };
+
+    while (total < end) {
+      const ps = total & pbMask;
+      if (!bit(isMatch, (state << 4) + ps)) {
+        const prev = (pos > 0 || win.full) ? getByte(1) : 0;
+        const base = 0x300 * (((total & lpMask) << lc) + (prev >>> (8 - lc)));
+        let s = 1;
+        if (state >= 7) {
+          let mb = getByte(rep0 + 1);
+          do {
+            const mbit = (mb >> 7) & 1; mb <<= 1;
+            const b = bit(lit, base + ((1 + mbit) << 8) + s);
+            s = (s << 1) | b;
+            if (mbit !== b) break;
+          } while (s < 0x100);
+        }
+        while (s < 0x100) s = (s << 1) | bit(lit, base + s);
+        put(s - 0x100);
+        state = state < 4 ? 0 : state < 10 ? state - 3 : state - 6;
+      } else {
+        let l;
+        if (bit(isRep, state)) {
+          if (!pos && !win.full) throw new Error('Flux LZMA corrompu');
+          if (!bit(isRepG0, state)) {
+            if (!bit(isRep0Long, (state << 4) + ps)) {
+              state = state < 7 ? 9 : 11; put(getByte(rep0 + 1));
+              if (pos - win.flushed >= CHUNK) { win.pos = pos; win.total = total; win.flush(); if (win.stop) break; }
+              continue;
+            }
+          } else {
+            let d;
+            if (!bit(isRepG1, state)) d = rep1;
+            else { if (!bit(isRepG2, state)) d = rep2; else { d = rep3; rep3 = rep2; } rep2 = rep1; }
+            rep1 = rep0; rep0 = d;
+          }
+          l = len(this.repLenDec, ps);
+          state = state < 7 ? 8 : 11;
+        } else {
+          rep3 = rep2; rep2 = rep1; rep1 = rep0;
+          l = len(this.lenDec, ps);
+          state = state < 7 ? 7 : 10;
+          // distance
+          const slot = tree(this.posSlot, (l < 3 ? l : 3) << 6, 6);
+          if (slot < 4) rep0 = slot;
+          else {
+            const nd = (slot >> 1) - 1;
+            let d = (2 | (slot & 1)) * 2 ** nd;
+            if (slot < END_POS_MODEL) d += rtree(this.posDec, d - slot, nd);
+            else d += direct(nd - ALIGN_BITS) * 16 + rtree(this.align, 0, ALIGN_BITS);
+            rep0 = d;
+          }
+          if (rep0 === 0xffffffff) {
+            if (!allowEnd) throw new Error('Marqueur de fin LZMA inattendu');
+            break; // marqueur de fin
+          }
+          if (rep0 >= this.dictSize || (!win.full && rep0 >= pos)) throw new Error('Flux LZMA corrompu (distance)');
+        }
+        l += 2;
+        if (l > end - total) l = end - total;
+        // copie de la correspondance
+        let src = rep0 < pos ? pos - rep0 - 1 : wsize - rep0 - 1 + pos;
+        while (l-- > 0) {
+          buf[pos++] = buf[src++]; total++;
+          if (src === wsize) src = 0;
+          if (pos === wsize) { win.pos = pos; win.wrap(); pos = 0; }
+        }
+      }
+      if (pos - win.flushed >= CHUNK) { win.pos = pos; win.total = total; win.flush(); if (win.stop) break; }
+    }
+    this.range = range; this.code = code; this.state = state;
+    this.rep0 = rep0; this.rep1 = rep1; this.rep2 = rep2; this.rep3 = rep3;
+    win.pos = pos; win.total = total;
+  }
+}
+
+/* ---------- LZMA2 : suite de blocs LZMA ou non compressés ---------- */
+function decodeLzma2(inp, dictSize, sink) {
+  const dec = new LzmaDecoder(Math.max(dictSize, 4096), sink);
+  const win = dec.win;
+  let needProps = true;
+  for (;;) {
+    const c = inp.byte();
+    if (c === 0) break;
+    if (c === 1 || c === 2) {               // bloc non compressé
+      if (c === 1) win.resetDict();
+      let n = ((inp.byte() << 8) | inp.byte()) + 1;
+      while (n-- > 0) {
+        win.buf[win.pos++] = inp.byte(); win.total++;
+        if (win.pos === win.size) win.wrap();
+      }
+    } else if (c >= 0x80) {                 // bloc LZMA
+      const unpacked = ((c & 0x1f) << 16) + ((inp.byte() << 8) | inp.byte()) + 1;
+      inp.byte(); inp.byte();                // taille compressée (inutile ici)
+      const mode = (c >> 5) & 3;
+      if (mode === 3) win.resetDict();
+      if (mode >= 2) { dec.setProps(inp.byte()); needProps = false; }
+      else if (needProps) throw new Error('Flux LZMA2 corrompu');
+      if (mode >= 1) dec.reset();
+      dec.rcInit(inp);
+      dec.decode(inp, unpacked, false);
+    } else throw new Error('Flux LZMA2 corrompu (contrôle ' + c + ')');
+    if (win.pos - win.flushed >= 1 << 22) win.flush();
+    if (win.stop) return;
+  }
+  win.flush();
+}
+
+/* ---------- Extraction d'un fichier vers un Blob ---------- */
+function extractToBlob(src, arc, entry, onProgress) {
+  const parts = [], pending = []; let pendingBytes = 0, skip = entry.offset, left = entry.size, done = 0, lastT = 0;
+  const flushPending = () => { if (pending.length) { parts.push(new Blob(pending)); pending.length = 0; pendingBytes = 0; } };
+  const sink = {
+    write(u8, a, b) {
+      if (skip) { const s = Math.min(skip, b - a); a += s; skip -= s; if (a >= b) return true; }
+      const n = Math.min(left, b - a);
+      if (n > 0) { pending.push(u8.slice(a, a + n)); pendingBytes += n; left -= n; done += n; }
+      if (pendingBytes >= 64 << 20) flushPending();      // regroupe en Blobs de 64 Mo
+      const t = Date.now(); if (t - lastT > 150) { lastT = t; onProgress(done, entry.size); }
+      return left > 0;
+    }
+  };
+  if (entry.size > 0) decodeFolder(src, arc.si, entry.folder, sink);
+  if (left > 0) throw new Error('Extraction incomplète');
+  flushPending();
+  onProgress(entry.size, entry.size);
+  return new Blob(parts, { type: 'application/octet-stream' });
+}
+
+/* ---------- Glue Worker / Node ---------- */
+if (typeof self !== 'undefined' && typeof importScripts === 'function') {
+  self.onmessage = e => {
+    const { cmd, file, index } = e.data;
+    try {
+      const src = fileSource(file);
+      const arc = openArchive(src);
+      if (cmd === 'list') {
+        postMessage({ type: 'list', entries: arc.entries.map(({ index, name, size, dir }) => ({ index, name, size, dir })) });
+      } else if (cmd === 'extract') {
+        const entry = arc.entries.find(x => x.index === index);
+        if (!entry) throw new Error('Fichier introuvable dans l’archive');
+        const blob = extractToBlob(src, arc, entry, (done, total) => postMessage({ type: 'progress', done, total }));
+        postMessage({ type: 'done', blob, name: entry.name.split(/[\\/]/).pop(), size: entry.size });
+      }
+    } catch (err) {
+      postMessage({ type: 'error', message: err.message || String(err) });
+    }
+  };
+} else if (typeof module !== 'undefined') {
+  module.exports = { openArchive, extractToBlob, decodeFolder, decodeFolderToMemory };
+}
+
+</script>
+<script>
+/* ===== js/rom.js ===== */
+/*
+ * Rubis 3DS — lecture des fichiers de jeu
+ * ---------------------------------------
+ * Une ROM .3ds/.cci (format NCSD) contient jusqu'à 8 partitions NCCH.
+ * La partition 0 est le jeu : en-tête NCCH -> ExHeader -> ExeFS (.code, icon, banner) -> RomFS.
+ *
+ * Tout est lu à la demande avec Blob.slice() : un jeu de 2 Go n'est jamais chargé
+ * d'un bloc en mémoire. C'est ce même lecteur que le vrai cœur d'émulation utilisera.
+ */
+'use strict';
+
+const MEDIA = 0x200; // une « media unit » = 512 octets
+
+class BlobRom {
+  constructor(blob, name) { this.blob = blob; this.name = name; this.size = blob.size; }
+  async read(offset, length) {
+    const end = Math.min(this.size, offset + length);
+    if (offset >= end) return new Uint8Array(0);
+    return new Uint8Array(await this.blob.slice(offset, end).arrayBuffer());
+  }
+}
+
+const RomBytes = {
+  u16: (b, o) => b[o] | b[o + 1] << 8,
+  u32: (b, o) => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0,
+  hex64: (b, o) => { let s = ''; for (let i = 7; i >= 0; i--) s += b[o + i].toString(16).padStart(2, '0'); return s.toUpperCase(); },
+  ascii: (b, o, n) => { let s = ''; for (let i = 0; i < n && b[o + i]; i++) s += String.fromCharCode(b[o + i]); return s.trim(); },
+  utf16: (b, o, n) => { let s = ''; for (let i = 0; i < n; i += 2) { const c = b[o + i] | b[o + i + 1] << 8; if (!c) break; s += String.fromCharCode(c); } return s.trim(); }
+};
+
+const SMDH_LANGS = ['ja', 'en', 'fr', 'de', 'it', 'es', 'zh-Hans', 'ko', 'nl', 'pt', 'ru', 'zh-Hant'];
+const REGIONS = [['Japon', 0x01], ['Amérique du Nord', 0x02], ['Europe', 0x04], ['Australie', 0x08], ['Chine', 0x10], ['Corée', 0x20], ['Taïwan', 0x40]];
+
+/* Analyse un fichier et renvoie toutes les infos utiles (ou lève une erreur explicite). */
+async function inspectRom(rom) {
+  const { u32, u16, hex64, ascii } = RomBytes;
+  const info = { file: rom.name, size: rom.size, format: '?', partitions: [], encrypted: null, warnings: [] };
+  const head = await rom.read(0, 0x200);
+  const magic = ascii(head, 0x100, 4);
+  let ncchBase = 0;
+
+  if (magic === 'NCSD') {
+    info.format = 'NCSD (.3ds / .cci)';
+    info.mediaId = hex64(head, 0x108);
+    info.imageSize = u32(head, 0x104) * MEDIA;
+    const names = ['Jeu', 'Manuel', 'Mode téléchargement', '', '', '', 'Mise à jour (N3DS)', 'Mise à jour'];
+    for (let i = 0; i < 8; i++) {
+      const off = u32(head, 0x120 + i * 8) * MEDIA, size = u32(head, 0x124 + i * 8) * MEDIA;
+      if (size) info.partitions.push({ index: i, name: names[i] || 'Partition ' + i, offset: off, size });
+    }
+    if (!info.partitions.length) throw new Error('ROM vide ou abîmée : aucune partition trouvée.');
+    ncchBase = info.partitions[0].offset;
+    if (info.imageSize > rom.size + MEDIA) info.warnings.push('Le fichier semble tronqué (plus petit que prévu).');
+  } else if (magic === 'NCCH') {
+    info.format = 'NCCH (.cxi)';
+  } else {
+    const h4 = ascii(head, 0, 4);
+    if (h4 === '3DSX') throw new Error('Fichier .3dsx (homebrew) : pas encore géré dans cette version.');
+    if (u32(head, 0) === 0x2020) throw new Error('Fichier .cia (titre à installer) : pas encore géré dans cette version.');
+    if (ascii(head, 0, 4) === 'Z3DS') throw new Error('ROM compressée au format Z3DS : pas encore gérée. Décompresse-la d’abord.');
+    throw new Error("Ce fichier n'est pas une ROM 3DS reconnue (signature NCSD/NCCH absente).");
+  }
+
+  const n = await rom.read(ncchBase, 0x200);
+  if (ascii(n, 0x100, 4) !== 'NCCH') throw new Error('Partition du jeu illisible (NCCH absent).');
+  const flags = n.subarray(0x188, 0x190);
+  const ncch = {
+    base: ncchBase,
+    size: u32(n, 0x104) * MEDIA,
+    partitionId: hex64(n, 0x108),
+    maker: ascii(n, 0x110, 2),
+    version: u16(n, 0x112),
+    programId: hex64(n, 0x118),
+    productCode: ascii(n, 0x150, 16),
+    exhSize: u32(n, 0x180),
+    cryptoMethod: flags[3],
+    platform: flags[4],          // 1 = 3DS, 2 = New 3DS
+    contentType: flags[5],
+    noCrypto: !!(flags[7] & 0x04),
+    fixedKey: !!(flags[7] & 0x01),
+    exefs: { offset: u32(n, 0x1a0) * MEDIA, size: u32(n, 0x1a4) * MEDIA },
+    romfs: { offset: u32(n, 0x1b0) * MEDIA, size: u32(n, 0x1b4) * MEDIA }
+  };
+  info.ncch = ncch;
+  info.titleId = ncch.programId;
+  info.productCode = ncch.productCode;
+  info.newOnly = ncch.platform === 2;
+  info.encrypted = !ncch.noCrypto;
+
+  if (info.encrypted) {
+    info.warnings.push('ROM chiffrée : le titre et l’icône sont illisibles, et un émulateur ne pourra pas la lancer. Il faut une ROM déchiffrée, issue de ta propre console.');
+    return info;
+  }
+
+  // ExHeader : nom interne, adresse du code, code compressé ou non
+  if (ncch.exhSize >= 0x400) {
+    const ex = await rom.read(ncchBase + 0x200, 0x400);
+    info.exheader = {
+      name: ascii(ex, 0x0, 8),
+      codeCompressed: !!(ex[0xd] & 1),
+      textAddr: '0x' + u32(ex, 0x10).toString(16).toUpperCase().padStart(8, '0'),
+      textSize: u32(ex, 0x18),
+      stackSize: u32(ex, 0x1c),
+      bssSize: u32(ex, 0x3c)
+    };
+  }
+
+  // ExeFS : table de 10 fichiers, puis données à +0x200
+  if (ncch.exefs.size) {
+    const ebase = ncchBase + ncch.exefs.offset;
+    const eh = await rom.read(ebase, 0x200);
+    info.exefs = [];
+    for (let i = 0; i < 10; i++) {
+      const name = ascii(eh, i * 16, 8), off = u32(eh, i * 16 + 8), size = u32(eh, i * 16 + 12);
+      if (name) info.exefs.push({ name, offset: ebase + 0x200 + off, size });
+    }
+    const icon = info.exefs.find(f => f.name === 'icon');
+    if (icon && icon.size >= 0x36c0) {
+      try { info.smdh = parseSmdh(await rom.read(icon.offset, 0x36c0)); }
+      catch (e) { info.warnings.push('Icône illisible : ' + e.message); }
+    }
+  }
+  return info;
+}
+
+/* SMDH : titres en 12 langues, éditeur, régions, icônes 24×24 et 48×48 */
+function parseSmdh(b) {
+  const { ascii, u32, utf16 } = RomBytes;
+  if (ascii(b, 0, 4) !== 'SMDH') throw new Error('signature SMDH absente');
+  const titles = {};
+  SMDH_LANGS.forEach((lang, i) => {
+    const o = 8 + i * 0x200;
+    titles[lang] = { short: utf16(b, o, 0x80), long: utf16(b, o + 0x80, 0x100), publisher: utf16(b, o + 0x180, 0x80) };
+  });
+  const lock = u32(b, 0x2018);
+  const regions = lock === 0x7fffffff || lock === 0xffffffff ? ['Toutes régions'] : REGIONS.filter(([, m]) => lock & m).map(([n]) => n);
+  return { titles, regions, iconLarge: decodeTiled565(b.subarray(0x24c0, 0x24c0 + 0x1200), 48), iconSmall: decodeTiled565(b.subarray(0x2040, 0x2040 + 0x480), 24) };
+}
+
+/* Les textures 3DS sont rangées en tuiles 8×8, pixels en ordre de Morton (Z). */
+function decodeTiled565(src, size) {
+  const out = new Uint8ClampedArray(size * size * 4);
+  let i = 0;
+  for (let ty = 0; ty < size; ty += 8) for (let tx = 0; tx < size; tx += 8) for (let k = 0; k < 64; k++) {
+    const x = tx + ((k & 1) | ((k >> 1) & 2) | ((k >> 2) & 4));
+    const y = ty + (((k >> 1) & 1) | ((k >> 2) & 2) | ((k >> 3) & 4));
+    const v = src[i] | src[i + 1] << 8; i += 2;
+    const o = (y * size + x) * 4;
+    out[o] = ((v >> 11) & 31) * 255 / 31; out[o + 1] = ((v >> 5) & 63) * 255 / 63; out[o + 2] = (v & 31) * 255 / 31; out[o + 3] = 255;
+  }
+  return { size, rgba: out };
+}
+
+/* Titre dans la langue voulue, sinon anglais, sinon la première langue remplie. */
+function pickTitle(smdh, lang = 'fr') {
+  if (!smdh) return null;
+  const t = smdh.titles;
+  for (const l of [lang, 'en', ...SMDH_LANGS]) if (t[l] && t[l].short) return t[l];
+  return null;
+}
+
+if (typeof module !== 'undefined') module.exports = { BlobRom, inspectRom, parseSmdh, pickTitle };
+
+</script>
+<script>
+/* ===== js/input.js ===== */
+/*
+ * Rubis 3DS — entrées : clavier, manette, boutons à l'écran, écran tactile
+ * -------------------------------------------------------------------------
+ * Le clavier est lu par position physique (event.code) : la disposition AZERTY
+ * d'un Chromebook français fonctionne sans réglage, et les touches affichées
+ * sont les vraies lettres grâce à navigator.keyboard.getLayoutMap() (Chrome).
+ *
+ * poll() renvoie l'état au format attendu par un cœur 3DS :
+ *   buttons : masque de bits HID (même ordre que le registre PAD de la console)
+ *   home    : bouton HOME (géré à part sur la vraie console)
+ *   cp, cs  : stick circulaire et C-Stick, valeurs -1..1 (y vers le haut)
+ *   touch   : { down, x 0..319, y 0..239 }
+ */
+'use strict';
+
+const ACTIONS = [
+  { id: 'A', label: 'A', group: 'Boutons' }, { id: 'B', label: 'B', group: 'Boutons' },
+  { id: 'X', label: 'X', group: 'Boutons' }, { id: 'Y', label: 'Y', group: 'Boutons' },
+  { id: 'L', label: 'L', group: 'Boutons' }, { id: 'R', label: 'R', group: 'Boutons' },
+  { id: 'ZL', label: 'ZL (New 3DS)', group: 'Boutons' }, { id: 'ZR', label: 'ZR (New 3DS)', group: 'Boutons' },
+  { id: 'START', label: 'Start', group: 'Boutons' }, { id: 'SELECT', label: 'Select', group: 'Boutons' },
+  { id: 'HOME', label: 'Home', group: 'Boutons' },
+  { id: 'DUP', label: 'Croix haut', group: 'Croix directionnelle' }, { id: 'DDOWN', label: 'Croix bas', group: 'Croix directionnelle' },
+  { id: 'DLEFT', label: 'Croix gauche', group: 'Croix directionnelle' }, { id: 'DRIGHT', label: 'Croix droite', group: 'Croix directionnelle' },
+  { id: 'CPUP', label: 'Stick haut', group: 'Stick circulaire' }, { id: 'CPDOWN', label: 'Stick bas', group: 'Stick circulaire' },
+  { id: 'CPLEFT', label: 'Stick gauche', group: 'Stick circulaire' }, { id: 'CPRIGHT', label: 'Stick droite', group: 'Stick circulaire' },
+  { id: 'CPMOD', label: 'Marche lente (50 %)', group: 'Stick circulaire' },
+  { id: 'CSUP', label: 'C-Stick haut', group: 'C-Stick (New 3DS)' }, { id: 'CSDOWN', label: 'C-Stick bas', group: 'C-Stick (New 3DS)' },
+  { id: 'CSLEFT', label: 'C-Stick gauche', group: 'C-Stick (New 3DS)' }, { id: 'CSRIGHT', label: 'C-Stick droite', group: 'C-Stick (New 3DS)' },
+  { id: 'PAUSE', label: 'Pause / reprise', group: 'Raccourcis', hotkey: true },
+  { id: 'FULL', label: 'Plein écran', group: 'Raccourcis', hotkey: true },
+  { id: 'SAVE', label: 'Sauver l’état (rapide)', group: 'Raccourcis', hotkey: true },
+  { id: 'LOAD', label: 'Charger l’état (rapide)', group: 'Raccourcis', hotkey: true }
+];
+
+const DEFAULT_KEYS = {
+  A: 'KeyA', B: 'KeyS', X: 'KeyZ', Y: 'KeyX', L: 'KeyQ', R: 'KeyW', ZL: 'Digit1', ZR: 'Digit2',
+  START: 'Enter', SELECT: 'Backspace', HOME: 'KeyB',
+  DUP: 'KeyT', DDOWN: 'KeyG', DLEFT: 'KeyF', DRIGHT: 'KeyH',
+  CPUP: 'ArrowUp', CPDOWN: 'ArrowDown', CPLEFT: 'ArrowLeft', CPRIGHT: 'ArrowRight', CPMOD: 'ShiftLeft',
+  CSUP: 'KeyI', CSDOWN: 'KeyK', CSLEFT: 'KeyJ', CSRIGHT: 'KeyL',
+  PAUSE: 'KeyP', FULL: 'KeyO', SAVE: 'Digit5', LOAD: 'Digit8'
+};
+
+/* Bits du registre HID de la 3DS */
+const HID_BITS = { A: 0, B: 1, SELECT: 2, START: 3, DRIGHT: 4, DLEFT: 5, DUP: 6, DDOWN: 7, R: 8, L: 9, X: 10, Y: 11, ZL: 14, ZR: 15 };
+
+/* Manette « standard » (Xbox, PlayStation, Switch Pro…) -> disposition Nintendo (A à droite, B en bas) */
+const PAD_BUTTONS = { 0: 'B', 1: 'A', 2: 'Y', 3: 'X', 4: 'L', 5: 'R', 6: 'ZL', 7: 'ZR', 8: 'SELECT', 9: 'START', 12: 'DUP', 13: 'DDOWN', 14: 'DLEFT', 15: 'DRIGHT', 16: 'HOME' };
+
+const KEY_NAMES = {
+  ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: 'Espace', Enter: 'Entrée',
+  Backspace: 'Retour arr.', Tab: 'Tab', ShiftLeft: 'Maj gauche', ShiftRight: 'Maj droite', ControlLeft: 'Ctrl gauche',
+  ControlRight: 'Ctrl droite', AltLeft: 'Alt', AltRight: 'Alt Gr', MetaLeft: 'Recherche', Escape: 'Échap',
+  Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Backquote: '`',
+  Backslash: '\\', Comma: ',', Period: '.', Slash: '/', IntlBackslash: '<'
+};
+
+class Input {
+  constructor(keymap) {
+    this.keymap = { ...DEFAULT_KEYS, ...(keymap || {}) };
+    this.down = new Set();          // touches clavier enfoncées (codes)
+    this.virtual = new Set();       // boutons à l'écran enfoncés (ids)
+    this.vstick = { x: 0, y: 0 };   // stick à l'écran (glisser)
+    this.touch = { down: false, x: 0, y: 0 };
+    this.layout = null;             // Map code -> caractère réel
+    this.capture = null;            // remappage en cours
+    this.onHotkey = () => {};
+    this.onBindingsChanged = () => {};
+    this.gamepadName = '';
+    this.enabled = false;           // true quand un jeu tourne (géré par app.js)
+    this.hotkeys = false;           // true quand un jeu est chargé, même en pause
+    this.rebuildIndex();
+
+    addEventListener('keydown', e => this.key(e, true), { capture: true });
+    addEventListener('keyup', e => this.key(e, false), { capture: true });
+    addEventListener('blur', () => { this.down.clear(); this.virtual.clear(); });
+    try {
+      navigator.keyboard?.getLayoutMap?.().then(m => { this.layout = m; this.onBindingsChanged(); }).catch(() => {});
+    } catch (_) { /* refusé dans certains cadres : on garde les noms par défaut */ }
+  }
+
+  rebuildIndex() {
+    this.byCode = new Map();
+    for (const [act, code] of Object.entries(this.keymap)) if (code) this.byCode.set(code, act);
+  }
+
+  label(code) {
+    if (!code) return '—';
+    const ch = this.layout?.get?.(code);
+    if (ch && ch.trim()) return ch.length === 1 ? ch.toUpperCase() : ch;
+    if (KEY_NAMES[code]) return KEY_NAMES[code];
+    if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+    if (/^Digit\d$/.test(code)) return code.slice(5);
+    if (/^Numpad/.test(code)) return 'Pavé ' + code.slice(6);
+    return code;
+  }
+
+  /* Remappage : la prochaine touche pressée devient la touche de `act`. */
+  startCapture(act, done) { this.capture = { act, done }; }
+
+  setKey(act, code) {
+    for (const [a, c] of Object.entries(this.keymap)) if (c === code && a !== act) this.keymap[a] = '';
+    this.keymap[act] = code; this.rebuildIndex(); this.onBindingsChanged();
+  }
+
+  resetKeys() { this.keymap = { ...DEFAULT_KEYS }; this.rebuildIndex(); this.onBindingsChanged(); }
+
+  key(e, isDown) {
+    const t = e.target;
+    const typing = t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA');
+    if (this.capture && isDown) {
+      e.preventDefault(); e.stopPropagation();
+      const { act, done } = this.capture; this.capture = null;
+      if (e.code === 'Escape') return done(null);
+      if (e.code === 'Delete') { this.keymap[act] = ''; this.rebuildIndex(); this.onBindingsChanged(); return done(''); }
+      this.setKey(act, e.code); return done(e.code);
+    }
+    if (!isDown) { this.down.delete(e.code); }           // relâcher n'est jamais bloqué
+    if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+    const act = this.byCode.get(e.code);
+    if (!act || document.querySelector('dialog[open]')) return;
+    const hot = !!ACTIONS.find(a => a.id === act)?.hotkey;
+    // Sans jeu en cours, le clavier reste à la page (Entrée, flèches, Tab sur les boutons…)
+    if (hot ? !this.hotkeys : !this.enabled) return;
+    e.preventDefault();
+    if (isDown) {
+      if (hot && !this.down.has(e.code)) this.onHotkey(act);
+      this.down.add(e.code);
+    }
+  }
+
+  isDown(act) {
+    const code = this.keymap[act];
+    return (code && this.down.has(code)) || this.virtual.has(act);
+  }
+
+  poll() {
+    const pressed = new Set();
+    for (const a of ACTIONS) if (!a.hotkey && this.isDown(a.id)) pressed.add(a.id);
+
+    // Manette
+    let gx = 0, gy = 0, hx = 0, hy = 0;
+    // getGamepads() lève une erreur dans un cadre qui interdit les manettes : on l'ignore
+    let pads = [];
+    try { pads = navigator.getGamepads ? navigator.getGamepads() : []; } catch (_) { pads = []; }
+    this.gamepadName = '';
+    for (const p of pads) {
+      if (!p || !p.connected) continue;
+      this.gamepadName = p.id.replace(/\s*\(.*?\)\s*/g, ' ').trim() || 'Manette';
+      p.buttons.forEach((b, i) => { if (b.pressed && PAD_BUTTONS[i]) pressed.add(PAD_BUTTONS[i]); });
+      const dz = v => Math.abs(v) < 0.15 ? 0 : v;
+      if (p.axes.length >= 2) { gx = dz(p.axes[0]); gy = -dz(p.axes[1]); }
+      if (p.axes.length >= 4) { hx = dz(p.axes[2]); hy = -dz(p.axes[3]); }
+      break;
+    }
+
+    const axis = (up, down, left, right) => {
+      let x = (this.isDown(right) ? 1 : 0) - (this.isDown(left) ? 1 : 0);
+      let y = (this.isDown(up) ? 1 : 0) - (this.isDown(down) ? 1 : 0);
+      if (x && y) { x *= Math.SQRT1_2; y *= Math.SQRT1_2; }
+      return { x, y };
+    };
+    const strongest = (...v) => v.reduce((a, b) => (b.x * b.x + b.y * b.y > a.x * a.x + a.y * a.y ? b : a));
+    let cp = strongest(axis('CPUP', 'CPDOWN', 'CPLEFT', 'CPRIGHT'), { x: gx, y: gy }, this.vstick);
+    if (this.isDown('CPMOD')) cp = { x: cp.x * 0.5, y: cp.y * 0.5 };
+    const cs = strongest(axis('CSUP', 'CSDOWN', 'CSLEFT', 'CSRIGHT'), { x: hx, y: hy });
+    for (const [id, v] of [['CPUP', cp.y > 0.3], ['CPDOWN', cp.y < -0.3], ['CPLEFT', cp.x < -0.3], ['CPRIGHT', cp.x > 0.3]]) if (v) pressed.add(id);
+
+    let buttons = 0;
+    for (const id of pressed) if (id in HID_BITS) buttons |= 1 << HID_BITS[id];
+    return { buttons, home: pressed.has('HOME'), cp, cs, touch: { ...this.touch }, pressed };
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = { Input, ACTIONS, DEFAULT_KEYS, HID_BITS };
+
+</script>
+<script>
+/* ===== js/zip.js ===== */
+/*
+ * Rubis 3DS — lecture des archives .zip
+ * -------------------------------------
+ * Utilise le décompresseur intégré à Chrome (DecompressionStream) : rapide et
+ * sans bibliothèque. Gère les fichiers « stockés » et « deflate », et le ZIP64
+ * (nécessaire pour les jeux de plus de 4 Go). La sortie est assemblée en Blob
+ * par morceaux de 64 Mo, comme pour le .7z.
+ */
+'use strict';
+
+const ZipBytes = {
+  u16: (b, o) => b[o] | b[o + 1] << 8,
+  u32: (b, o) => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0,
+  u64: (b, o) => ZipBytes.u32(b, o) + ZipBytes.u32(b, o + 4) * 4294967296
+};
+
+async function zipList(file) {
+  const { u16, u32, u64 } = ZipBytes;
+  const read = async (a, n) => new Uint8Array(await file.slice(a, a + n).arrayBuffer());
+  const tailLen = Math.min(file.size, 65557 + 20);
+  const tail = await read(file.size - tailLen, tailLen);
+  let eocd = -1;
+  for (let i = tail.length - 22; i >= 0; i--) if (u32(tail, i) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('Archive .zip abîmée (fin d’archive introuvable).');
+  let count = u16(tail, eocd + 10), cdSize = u32(tail, eocd + 12), cdOff = u32(tail, eocd + 16);
+  if (count === 0xffff || cdSize === 0xffffffff || cdOff === 0xffffffff) {        // ZIP64
+    const loc = eocd - 20;
+    if (loc < 0 || u32(tail, loc) !== 0x07064b50) throw new Error('Archive ZIP64 abîmée.');
+    const z = await read(u64(tail, loc + 8), 56);
+    if (u32(z, 0) !== 0x06064b50) throw new Error('Archive ZIP64 abîmée.');
+    count = u64(z, 32); cdSize = u64(z, 40); cdOff = u64(z, 48);
+  }
+  const cd = await read(cdOff, cdSize);
+  const utf8 = new TextDecoder('utf-8'), latin = new TextDecoder('latin1');
+  const entries = [];
+  let p = 0;
+  for (let i = 0; i < count; i++) {
+    if (u32(cd, p) !== 0x02014b50) throw new Error('Archive .zip abîmée (répertoire central).');
+    const flags = u16(cd, p + 8), method = u16(cd, p + 10);
+    let csize = u32(cd, p + 20), usize = u32(cd, p + 24), lho = u32(cd, p + 42);
+    const nlen = u16(cd, p + 28), xlen = u16(cd, p + 30), clen = u16(cd, p + 32);
+    const nameBytes = cd.subarray(p + 46, p + 46 + nlen);
+    const name = (flags & 0x800 ? utf8 : latin).decode(nameBytes);
+    // Champ supplémentaire ZIP64 : tailles et position sur 8 octets
+    let x = p + 46 + nlen; const xend = x + xlen;
+    while (x + 4 <= xend) {
+      const id = u16(cd, x), sz = u16(cd, x + 2); let q = x + 4;
+      if (id === 0x0001) {
+        if (usize === 0xffffffff) { usize = u64(cd, q); q += 8; }
+        if (csize === 0xffffffff) { csize = u64(cd, q); q += 8; }
+        if (lho === 0xffffffff) { lho = u64(cd, q); q += 8; }
+      }
+      x += 4 + sz;
+    }
+    entries.push({ index: i, name, size: usize, csize, lho, method, flags, dir: name.endsWith('/') });
+    p += 46 + nlen + xlen + clen;
+  }
+  return entries;
+}
+
+/* Extrait une entrée. onProgress(fait, total). Renvoie { blob, cancel } via la promesse et le contrôleur. */
+function zipExtract(file, e, onProgress) {
+  let reader = null, cancelled = false;
+  const promise = (async () => {
+    const { u16, u32 } = ZipBytes;
+    if (e.flags & 1) throw new Error('Archive .zip protégée par mot de passe : non gérée.');
+    const lh = new Uint8Array(await file.slice(e.lho, e.lho + 30).arrayBuffer());
+    if (u32(lh, 0) !== 0x04034b50) throw new Error('Archive .zip abîmée (en-tête local).');
+    const start = e.lho + 30 + u16(lh, 26) + u16(lh, 28);
+    const raw = file.slice(start, start + e.csize);
+    if (e.method === 0) { onProgress(e.size, e.size); return raw; }          // stocké : aucune copie
+    if (e.method !== 8) throw new Error('Méthode de compression .zip non gérée (n° ' + e.method + '). Utilise Deflate ou 7z.');
+    if (typeof DecompressionStream === 'undefined') throw new Error('Ce navigateur ne sait pas décompresser les .zip. Mets Chrome à jour.');
+    reader = raw.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    const parts = [], pending = []; let pendingBytes = 0, done = 0, lastT = 0;
+    for (;;) {
+      const { value, done: end } = await reader.read();
+      if (cancelled) throw new Error('annulé');
+      if (end) break;
+      pending.push(value); pendingBytes += value.length; done += value.length;
+      if (pendingBytes >= 64 << 20) { parts.push(new Blob(pending)); pending.length = 0; pendingBytes = 0; }
+      const t = performance.now(); if (t - lastT > 150) { lastT = t; onProgress(done, e.size); }
+    }
+    if (pending.length) parts.push(new Blob(pending));
+    onProgress(e.size, e.size);
+    return new Blob(parts);
+  })();
+  return { promise, cancel() { cancelled = true; reader?.cancel().catch(() => {}); } };
+}
+
+if (typeof module !== 'undefined') module.exports = { zipList, zipExtract };
+
+</script>
+<script>
+/* ===== js/core-demo.js ===== */
+/*
+ * Rubis 3DS — contrat d'un cœur d'émulation + cœur de démonstration
+ * -------------------------------------------------------------------
+ * L'interface (app.js) ne sait rien de l'émulation : elle parle à un « cœur »
+ * qui respecte ce contrat. Le futur vrai cœur (CPU ARM11, GPU PICA200, DSP,
+ * services HLE, compilé en WebAssembly) prendra la place de DemoCore sans
+ * toucher au reste.
+ *
+ *   class Core {
+ *     name, description
+ *     async init({ top, bottom, audio, log })  top: canvas 400×240, bottom: canvas 320×240
+ *                                              audio.push(gauche, droite, freq) : Float32Array
+ *     async load(rom, info)                    rom.read(offset, taille) -> Promise<Uint8Array>
+ *                                              info : résultat d'inspectRom()
+ *     frame(input)                             avance d'UNE image (1/59,83 s) et dessine
+ *     reset()
+ *     saveState() -> objet sérialisable        loadState(objet)
+ *     destroy()
+ *   }
+ *
+ * DemoCore n'émule rien : il vérifie que l'image, le son, le tactile et toutes
+ * les commandes arrivent bien jusqu'au cœur, à la bonne cadence.
+ */
+'use strict';
+
+const FPS_3DS = 268111856 / 4481136; // ≈ 59,83 images par seconde
+const SAMPLE_RATE_3DS = 32728;
+
+class DemoCore {
+  constructor() {
+    this.name = 'Cœur démo';
+    this.description = 'Test de l’image, du son et des commandes. Aucune instruction du jeu n’est exécutée.';
+  }
+
+  async init({ top, bottom, audio }) {
+    this.top = top.getContext('2d'); this.bot = bottom.getContext('2d'); this.audio = audio;
+    this.paint = document.createElement('canvas'); this.paint.width = 320; this.paint.height = 240;
+    this.pctx = this.paint.getContext('2d');
+    this.reset();
+  }
+
+  async load(rom, info) {
+    this.info = info;
+    this.title = (info.smdh && pickTitle(info.smdh, this.lang || 'fr')) || null;
+    this.icon = null;
+    if (info.smdh) {
+      const c = document.createElement('canvas'); c.width = c.height = 48;
+      const { rgba } = info.smdh.iconLarge;
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba), 48, 48), 0, 0);
+      this.icon = c;
+    }
+    this.reset();
+  }
+
+  reset() {
+    this.t = 0; this.px = 200; this.py = 120; this.camX = 0; this.camZ = 0; this.prev = 0; this.lastTouch = null;
+    this.pctx?.clearRect(0, 0, 320, 240);
+  }
+
+  saveState() { return { t: this.t, px: this.px, py: this.py, camX: this.camX, camZ: this.camZ, paint: this.paint.toDataURL() }; }
+
+  loadState(s) {
+    Object.assign(this, { t: s.t, px: s.px, py: s.py, camX: s.camX, camZ: s.camZ });
+    const img = new Image();
+    img.onload = () => { this.pctx.clearRect(0, 0, 320, 240); this.pctx.drawImage(img, 0, 0); };
+    img.src = s.paint;
+  }
+
+  destroy() {}
+
+  /* Bip court généré au format audio de la console (stéréo, 32 728 Hz) */
+  beep(freq, pan) {
+    const n = Math.round(SAMPLE_RATE_3DS * 0.09), l = new Float32Array(n), r = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const env = Math.min(1, i / 60) * (1 - i / n) ** 2;
+      const v = Math.sign(Math.sin(2 * Math.PI * freq * i / SAMPLE_RATE_3DS)) * 0.18 * env;
+      l[i] = v * (1 - pan); r[i] = v * (1 + pan);
+    }
+    this.audio.push(l, r, SAMPLE_RATE_3DS);
+  }
+
+  frame(input) {
+    this.t++;
+    const b = input.buttons, edge = b & ~this.prev; this.prev = b;
+    const notes = [[0, 659, 0.6], [1, 523, 0], [10, 784, 0], [11, 587, -0.6]];  // A B X Y
+    for (const [bit, f, pan] of notes) if (edge & (1 << bit)) this.beep(f, pan);
+
+    // Le stick déplace le personnage, la croix déplace la caméra
+    this.px = Math.max(24, Math.min(376, this.px + input.cp.x * 3));
+    this.py = Math.max(60, Math.min(210, this.py - input.cp.y * 3));
+    if (b & (1 << 4)) this.camX += 2; if (b & (1 << 5)) this.camX -= 2;
+    if (b & (1 << 6)) this.camZ += 2; if (b & (1 << 7)) this.camZ -= 2;
+    this.camX += input.cs.x * 2; this.camZ += input.cs.y * 2;
+
+    this.drawTop(input); this.drawBottom(input);
+  }
+
+  drawTop(input) {
+    const g = this.top, t = this.t;
+    const sky = g.createLinearGradient(0, 0, 0, 240);
+    sky.addColorStop(0, '#1b1d4a'); sky.addColorStop(0.55, '#d4213d'); sky.addColorStop(0.56, '#2a0f1a'); sky.addColorStop(1, '#120a12');
+    g.fillStyle = sky; g.fillRect(0, 0, 400, 240);
+    // soleil
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(200 - this.camX * 0.1, 128, 46, Math.PI, 0); g.fill();
+    // sol en perspective
+    const hz = 134; g.strokeStyle = 'rgba(255,210,63,.55)'; g.lineWidth = 1;
+    for (let i = 0; i < 14; i++) {
+      const z = ((i * 16 + this.camZ * 0.5 + t * 0.4) % 224 + 224) % 224;
+      const y = hz + (z / 224) ** 2 * 106;
+      g.beginPath(); g.moveTo(0, y); g.lineTo(400, y); g.stroke();
+    }
+    for (let i = -12; i <= 12; i++) {
+      g.beginPath(); g.moveTo(200 + i * 8 - this.camX * 0.05, hz); g.lineTo(200 + i * 70 - this.camX, 240); g.stroke();
+    }
+    // personnage = icône du jeu (ou losange)
+    const bob = Math.sin(t / 9) * 3;
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(this.px, this.py + 26, 22, 6, 0, 0, Math.PI * 2); g.fill();
+    if (this.icon) { g.imageSmoothingEnabled = false; g.drawImage(this.icon, this.px - 24, this.py - 24 + bob, 48, 48); }
+    else {
+      g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(this.px, this.py - 22 + bob); g.lineTo(this.px + 18, this.py + bob);
+      g.lineTo(this.px, this.py + 22 + bob); g.lineTo(this.px - 18, this.py + bob); g.closePath(); g.fill();
+    }
+    // textes
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 0, 400, 22);
+    g.fillStyle = '#fff'; g.font = '700 11px system-ui, sans-serif'; g.textBaseline = 'middle';
+    g.fillText(this.title ? this.title.short : (this.info?.productCode || (this.info?.file ? 'Jeu chargé' : 'Mode démo, sans jeu')), 8, 11);
+    g.textAlign = 'right'; g.fillStyle = '#ffd23f'; g.fillText('CŒUR DÉMO · aucune émulation', 392, 11); g.textAlign = 'left';
+  }
+
+  drawBottom(input) {
+    const g = this.bot, p = input.pressed;
+    g.fillStyle = '#f4f1ea'; g.fillRect(0, 0, 320, 240);
+    g.strokeStyle = '#e3ddd0'; g.lineWidth = 1;
+    for (let x = 0; x <= 320; x += 16) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, 240); g.stroke(); }
+    for (let y = 0; y <= 240; y += 16) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(320, y + .5); g.stroke(); }
+
+    // dessin au doigt / au pavé tactile
+    const tc = input.touch;
+    if (tc.down) {
+      const pc = this.pctx; pc.strokeStyle = '#d4213d'; pc.lineWidth = 4; pc.lineCap = 'round';
+      pc.beginPath(); const from = this.lastTouch || tc; pc.moveTo(from.x, from.y); pc.lineTo(tc.x + .01, tc.y); pc.stroke();
+      this.lastTouch = { x: tc.x, y: tc.y };
+    } else this.lastTouch = null;
+    g.drawImage(this.paint, 0, 0);
+
+    g.fillStyle = '#17181c'; g.font = '800 12px system-ui, sans-serif'; g.textBaseline = 'top';
+    g.fillText('Écran tactile : dessine ici', 10, 8);
+    g.font = '600 10px system-ui, sans-serif'; g.fillStyle = '#6b6457';
+    g.fillText(tc.down ? `x ${tc.x}  y ${tc.y}` : 'souris, pavé tactile ou doigt', 10, 24);
+
+    // boutons
+    const keys = ['L', 'ZL', 'ZR', 'R', 'Y', 'X', 'B', 'A', 'SELECT', 'START', 'HOME'];
+    const names = { SELECT: 'SEL', START: 'STA', HOME: 'HOM' };
+    keys.forEach((k, i) => {
+      const x = 10 + (i % 6) * 50, y = 168 + Math.floor(i / 6) * 34, on = p.has(k);
+      g.fillStyle = on ? '#d4213d' : '#fff'; g.strokeStyle = '#17181c'; g.lineWidth = 1.5;
+      g.beginPath(); g.roundRect(x, y, 44, 26, 8); g.fill(); g.stroke();
+      g.fillStyle = on ? '#fff' : '#17181c'; g.font = '800 11px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(names[k] || k, x + 22, y + 13); g.textAlign = 'left'; g.textBaseline = 'top';
+    });
+    // sticks
+    const stick = (cx, cy, v, label) => {
+      g.strokeStyle = '#17181c'; g.fillStyle = '#fff'; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(cx, cy, 26, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = '#d4213d'; g.beginPath(); g.arc(cx + v.x * 20, cy - v.y * 20, 8, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#6b6457'; g.font = '600 10px system-ui, sans-serif'; g.textAlign = 'center';
+      g.fillText(label, cx, cy + 30); g.textAlign = 'left';
+    };
+    stick(250, 70, input.cp, 'Stick'); stick(284, 124, input.cs, 'C-Stick');
+    const d = (k, x, y) => { g.fillStyle = p.has(k) ? '#d4213d' : '#17181c'; g.fillRect(x, y, 14, 14); };
+    d('DUP', 214, 108); d('DDOWN', 214, 136); d('DLEFT', 200, 122); d('DRIGHT', 228, 122);
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = { DemoCore, FPS_3DS, SAMPLE_RATE_3DS };
+
+</script>
 <!-- Le futur vrai cœur se chargera ici : il définira window.RubisCore. Sans lui, le cœur démo est utilisé. -->
-<script src="js/app.js"></script>
+<script>
+/* ===== js/app.js ===== */
+/*
+ * Rubis 3DS — interface : fichiers, boucle de jeu, son, réglages
+ * ----------------------------------------------------------------
+ * Ce fichier relie tout : il ouvre les .3ds/.7z, inspecte la ROM, donne la
+ * ROM au cœur, fait tourner la boucle à 59,83 images/s et gère l'interface.
+ */
+'use strict';
+{
+  const $ = id => document.getElementById(id);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('rubis.' + k); return v ? JSON.parse(v) : d; } catch (_) { return d; } },
+    set(k, v) { try { localStorage.setItem('rubis.' + k, JSON.stringify(v)); } catch (_) { } }
+  };
+  const settings = Object.assign({ layout: 'console', filter: 'pixel', volume: 70, lang: 'fr', pauseHidden: true }, store.get('settings', {}));
+  const nf = (v, d = 1) => v.toLocaleString('fr-FR', { maximumFractionDigits: d });
+  const fmtSize = b => b >= 2 ** 30 ? nf(b / 2 ** 30, 2) + ' Go' : b >= 2 ** 20 ? nf(b / 2 ** 20) + ' Mo' : nf(b / 1024) + ' Ko';
+
+  /* ---------- Son : file de tampons courts (fonctionne partout, sans AudioWorklet) ---------- */
+  class AudioOut {
+    constructor() { this.ctx = null; this.next = 0; this.vol = 0.7; }
+    ensure() {
+      try {
+        if (!this.ctx) {
+          this.ctx = new AudioContext({ latencyHint: 'interactive' });
+          this.gain = this.ctx.createGain(); this.gain.gain.value = this.vol; this.gain.connect(this.ctx.destination);
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+      } catch (_) { /* pas de son possible */ }
+    }
+    setVolume(v) { this.vol = v; if (this.gain) this.gain.gain.value = v; }
+    push(left, right, rate) {
+      const c = this.ctx; if (!c || c.state !== 'running' || !left.length) return;
+      const buf = c.createBuffer(2, left.length, rate);
+      buf.copyToChannel(left, 0); buf.copyToChannel(right, 1);
+      const src = c.createBufferSource(); src.buffer = buf; src.connect(this.gain);
+      const now = c.currentTime;
+      if (this.next < now + 0.01 || this.next > now + 0.25) this.next = now + 0.03; // rattrape les décalages
+      src.start(this.next); this.next += buf.duration;
+    }
+  }
+
+  const input = new Input(store.get('keys', null));
+  const audio = new AudioOut(); audio.setVolume(settings.volume / 100);
+  const topC = $('top'), botC = $('bottom'), stage = $('stage');
+  let core = null, running = false, paused = false, autoPaused = false, game = null, quickState = null;
+
+  /* ---------- Petits utilitaires d'interface ---------- */
+  let toastTimer = 0;
+  function toast(msg, ms = 3500) {
+    const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
+  }
+  function overlay(title, text, actions = [], progress = null) {
+    $('overlay').classList.remove('hidden');
+    $('ovTitle').textContent = title; $('ovText').textContent = text || '';
+    const box = $('ovActions'); box.textContent = '';
+    for (const a of actions) {
+      // « Ouvrir un jeu » est un <label> relié au champ fichier : le sélecteur s'ouvre même si un script échoue
+      const b = document.createElement(a.file ? 'label' : 'button'); b.className = 'pill' + (a.ghost ? ' ghost' : '');
+      if (a.file) { b.htmlFor = 'fileInput'; b.tabIndex = 0; b.setAttribute('role', 'button'); b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickFile(); } }); }
+      else b.addEventListener('click', a.fn);
+      b.textContent = a.label; box.append(b);
+    }
+    $('progress').classList.toggle('hidden', progress === null);
+    if (progress !== null) $('progBar').style.width = (progress * 100).toFixed(1) + '%';
+  }
+  function progress(text, ratio) { $('ovText').textContent = text; $('progress').classList.remove('hidden'); $('progBar').style.width = (ratio * 100).toFixed(1) + '%'; }
+  const hideOverlay = () => $('overlay').classList.add('hidden');
+  function pickFile() {
+    const fi = $('fileInput');
+    try { if (fi.showPicker) { fi.showPicker(); return; } } catch (_) { /* refusé : on essaie click() */ }
+    fi.click();
+  }
+  const idle = () => overlay('Aucun jeu chargé', 'Ouvre un fichier .3ds, .7z ou .zip, ou glisse-le sur la page.',
+    [{ label: 'Ouvrir un jeu', file: true }, { label: 'Essayer sans jeu', fn: () => start(null, {}), ghost: true }]);
+  function failed(msg) {
+    running = false; game = null; syncButtons();
+    $('gameInfo').classList.add('hidden'); $('dropHint').classList.remove('hidden');
+    overlay('Impossible d’ouvrir ce fichier', msg, [{ label: 'Choisir un autre fichier', file: true }, { label: 'Essayer sans jeu', fn: () => start(null, {}), ghost: true }]);
+  }
+
+  /* ---------- Ouverture des fichiers ---------- */
+  let job = null;                      // décompression en cours (pour pouvoir l'annuler)
+  const ROM_RE = /\.(3ds|cci|cxi)$/i;
+  const baseName = n => n.split(/[\\/]/).pop();
+
+  async function openFile(file) {
+    if (!file) return;
+    audio.ensure();
+    cancelJob();
+    running = false; paused = false; syncButtons();
+    try {
+      const h = new Uint8Array(await file.slice(0, 6).arrayBuffer());
+      if (h[0] === 0x37 && h[1] === 0x7a && h[2] === 0xbc && h[3] === 0xaf) await openArchive(file, '7z');
+      else if (h[0] === 0x50 && h[1] === 0x4b && (h[2] === 3 || h[2] === 5)) await openArchive(file, 'zip');
+      else if (h[0] === 0x52 && h[1] === 0x61 && h[2] === 0x72 && h[3] === 0x21) throw new Error('Les archives .rar ne sont pas gérées. Utilise .7z ou .zip.');
+      else await loadRom(new BlobRom(file, file.name));
+    } catch (e) {
+      if (e && e.message === 'annulé') return idle();
+      failed(e && e.message ? e.message : String(e));
+    }
+  }
+
+  function cancelJob() { if (job) { job.cancel(); job = null; } }
+
+  /* Le décompresseur 7z tourne dans un Web Worker créé à partir du code intégré à la page. */
+  function sevenZip(msg, onProgress) {
+    let w = null, rejectFn = null;
+    const promise = new Promise((resolve, reject) => {
+      rejectFn = reject;
+      const code = document.getElementById('w7z')?.textContent;
+      try {
+        w = code ? new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))) : new Worker('js/sevenzip-worker.js');
+      } catch (e) { return reject(new Error('Le décompresseur ne peut pas démarrer ici : ' + e.message)); }
+      w.onerror = e => { w.terminate(); reject(new Error('Erreur du décompresseur : ' + (e.message || 'inconnue'))); };
+      w.onmessage = ({ data: m }) => {
+        if (m.type === 'progress') return onProgress?.(m.done, m.total);
+        w.terminate();
+        if (m.type === 'error') reject(new Error(m.message)); else resolve(m);
+      };
+      w.postMessage(msg);
+    });
+    return { promise, cancel() { w?.terminate(); rejectFn?.(new Error('annulé')); } };
+  }
+
+  async function openArchive(file, kind) {
+    overlay('Lecture de l’archive…', file.name, [{ label: 'Annuler', fn: () => { cancelJob(); idle(); }, ghost: true }]);
+    let entries;
+    if (kind === 'zip') entries = await zipList(file);
+    else { job = sevenZip({ cmd: 'list', file }); entries = (await job.promise).entries; job = null; }
+    const roms = entries.filter(e => !e.dir && ROM_RE.test(e.name));
+    if (!roms.length) {
+      const names = entries.filter(e => !e.dir).slice(0, 6).map(e => baseName(e.name)).join(', ');
+      throw new Error('Aucun fichier .3ds dans cette archive.' + (names ? ' Elle contient : ' + names + '.' : ''));
+    }
+    const entry = roms.length === 1 ? roms[0] : await pickEntry(roms);
+    if (!entry) return idle();
+    const t0 = performance.now();
+    const onProgress = (done, total) => {
+      const el = (performance.now() - t0) / 1000, speed = done / Math.max(el, 0.1), left = speed > 0 ? (total - done) / speed : 0;
+      progress(`${fmtSize(done)} sur ${fmtSize(total)} · ${fmtSize(speed)}/s` + (done && left > 2 ? ` · encore ${Math.ceil(left)} s` : ''), done / Math.max(total, 1));
+    };
+    overlay('Décompression…', baseName(entry.name), [{ label: 'Annuler', fn: () => { cancelJob(); idle(); }, ghost: true }], 0);
+    let blob;
+    if (kind === 'zip') { job = zipExtract(file, entry, onProgress); blob = await job.promise; }
+    else { job = sevenZip({ cmd: 'extract', file, index: entry.index }, onProgress); blob = (await job.promise).blob; }
+    job = null;
+    await loadRom(new BlobRom(blob, baseName(entry.name)));
+  }
+
+  function pickEntry(roms) {
+    return new Promise(resolve => {
+      const dlg = $('dlgPick'), list = $('pickList'); list.textContent = '';
+      $('pickText').textContent = 'Cette archive contient ' + roms.length + ' jeux. Choisis celui à lancer.';
+      let chosen = null;
+      for (const r of roms) {
+        const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('span');
+        b.textContent = baseName(r.name); s.textContent = fmtSize(r.size); b.append(s);
+        b.addEventListener('click', () => { chosen = r; dlg.close(); });
+        li.append(b); list.append(li);
+      }
+      dlg.addEventListener('close', () => resolve(chosen), { once: true });
+      dlg.showModal();
+    });
+  }
+
+  async function loadRom(rom) {
+    overlay('Analyse du jeu…', rom.name, []);
+    const info = await inspectRom(rom);
+    game = { rom, info };
+    renderGame(info);
+    if (info.encrypted) {
+      overlay('ROM chiffrée', 'Ce jeu doit être déchiffré avant de pouvoir être émulé. Le cœur démo peut quand même tester tes commandes.',
+        [{ label: 'Tester les commandes', fn: () => start(rom, info) }, { label: 'Autre fichier', file: true, ghost: true }]);
+      return;
+    }
+    await start(rom, info);
+  }
+
+  async function start(rom, info) {
+    audio.ensure();
+    if (!core) {
+      const CoreClass = window.RubisCore || DemoCore; // le vrai cœur prendra la place du cœur démo
+      core = new CoreClass();
+      await core.init({ top: topC, bottom: botC, audio, log: (...a) => console.log('[cœur]', ...a) });
+      $('coreName').textContent = core.name + ' : ' + core.description;
+    }
+    core.lang = settings.lang;
+    await core.load(rom, info);
+    quickState = null;
+    running = true; paused = false; hideOverlay(); syncButtons();
+    topC.focus?.(); window.focus();
+    if (!info.file) toast('Mode démo : bouge avec les flèches, appuie sur A, S, Z, X, dessine sur l’écran du bas.');
+  }
+
+  function syncButtons() {
+    for (const id of ['btnPause', 'btnReset', 'btnSave', 'btnLoad']) $(id).disabled = !running;
+    $('btnLoad').disabled = !running || !quickState;
+    $('btnPause').textContent = paused ? 'Reprendre' : 'Pause';
+    $('led').classList.toggle('on', running && !paused);
+    input.enabled = running && !paused; input.hotkeys = running;
+  }
+
+  function setPaused(p) {
+    if (!running) return;
+    paused = p; autoPaused = false; syncButtons();
+    if (p) overlay('En pause', 'Appuie sur ' + input.label(input.keymap.PAUSE) + ' ou sur Reprendre.', [{ label: 'Reprendre', fn: () => setPaused(false) }]);
+    else { hideOverlay(); window.focus(); }
+  }
+  function saveState() { if (!running) return; quickState = core.saveState(); syncButtons(); toast('État sauvegardé (emplacement rapide).'); }
+  function loadState() { if (!running || !quickState) return; core.loadState(quickState); toast('État rechargé.'); }
+  async function toggleFull() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await stage.requestFullscreen({ navigationUI: 'hide' });
+    } catch (_) { toast('Le plein écran est bloqué ici. Ouvre la page dans son propre onglet pour l’utiliser.'); }
+  }
+  document.addEventListener('fullscreenchange', () => { $('btnFull').textContent = document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran'; });
+
+  input.onHotkey = id => ({ PAUSE: () => setPaused(!paused), FULL: toggleFull, SAVE: saveState, LOAD: loadState })[id]?.();
+
+  /* ---------- Carte du jeu ---------- */
+  function renderGame(info) {
+    $('dropHint').classList.add('hidden');
+    const box = $('gameInfo'); box.classList.remove('hidden'); box.textContent = '';
+    const t = pickTitle(info.smdh, settings.lang);
+    const head = document.createElement('div'); head.className = 'game';
+    const cv = document.createElement('canvas'); cv.width = cv.height = 48;
+    const g = cv.getContext('2d');
+    if (info.smdh) g.putImageData(new ImageData(new Uint8ClampedArray(info.smdh.iconLarge.rgba), 48, 48), 0, 0);
+    else { g.fillStyle = '#d4213d'; g.fillRect(0, 0, 48, 48); g.fillStyle = '#fff'; g.font = '900 15px Nunito, sans-serif'; g.textAlign = 'center'; g.fillText('3DS', 24, 30); }
+    const txt = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p');
+    h.textContent = t ? t.short : (info.productCode || info.file);
+    p.textContent = t ? (t.publisher || t.long) : info.file;
+    txt.append(h, p); head.append(cv, txt); box.append(head);
+
+    const badges = document.createElement('div'); badges.className = 'badges';
+    const badge = (text, cls) => { const s = document.createElement('span'); s.className = 'badge ' + cls; s.textContent = text; badges.append(s); };
+    badge(info.encrypted ? 'Chiffrée' : 'Déchiffrée', info.encrypted ? 'bad' : 'ok');
+    if (info.newOnly) badge('New 3DS uniquement', 'info');
+    if (info.exheader?.codeCompressed) badge('Code compressé', 'info');
+    box.append(badges);
+
+    const dl = document.createElement('dl'); dl.className = 'facts';
+    const fact = (k, v) => { if (!v) return; const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); };
+    if (t && t.long && t.long !== t.short) fact('Titre complet', t.long);
+    fact('Code produit', info.productCode);
+    fact('Title ID', info.titleId);
+    fact('Régions', info.smdh?.regions.join(', '));
+    fact('Version', info.ncch ? 'v' + info.ncch.version : '');
+    fact('Format', info.format);
+    fact('Taille', fmtSize(info.size));
+    fact('Partitions', info.partitions.map(x => x.name).join(', '));
+    fact('Code (.text)', info.exheader ? info.exheader.textAddr + ' · ' + fmtSize(info.exheader.textSize) : '');
+    fact('Fichier', info.file);
+    box.append(dl);
+    for (const w of info.warnings) { const d = document.createElement('p'); d.className = 'warn'; d.textContent = w; box.append(d); }
+  }
+
+  /* ---------- Boutons, glisser-déposer ---------- */
+  $('btnOpen').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickFile(); } });
+  $('fileInput').addEventListener('change', e => { openFile(e.target.files[0]); e.target.value = ''; });
+  $('btnPause').addEventListener('click', () => setPaused(!paused));
+  $('btnReset').addEventListener('click', () => { if (running) { core.reset(); toast('Jeu réinitialisé.'); } });
+  $('btnSave').addEventListener('click', saveState);
+  $('btnLoad').addEventListener('click', loadState);
+  $('btnFull').addEventListener('click', toggleFull);
+  $('focusHint').addEventListener('click', () => window.focus());
+
+  let dragDepth = 0;
+  addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { dragDepth++; $('dropzone').classList.remove('hidden'); e.preventDefault(); } });
+  addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+  addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('dropzone').classList.add('hidden'); } });
+  addEventListener('drop', e => {
+    e.preventDefault(); dragDepth = 0; $('dropzone').classList.add('hidden');
+    const f = e.dataTransfer?.files?.[0]; if (f) openFile(f);
+  });
+
+  /* ---------- Boutons tactiles du boîtier ---------- */
+  const actEls = [...document.querySelectorAll('.base [data-act]')].filter(el => el.tagName === 'BUTTON');
+  for (const el of actEls) {
+    const act = el.dataset.act;
+    el.addEventListener('pointerdown', e => { e.preventDefault(); audio.ensure(); el.setPointerCapture(e.pointerId); input.virtual.add(act); });
+    const up = () => input.virtual.delete(act);
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    el.tabIndex = -1;
+  }
+  const cpad = $('cpad');
+  const stickMove = e => {
+    const r = cpad.getBoundingClientRect(), rad = r.width * 0.42;
+    let x = (e.clientX - r.left - r.width / 2) / rad, y = -(e.clientY - r.top - r.height / 2) / rad;
+    const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+    input.vstick = { x, y };
+  };
+  cpad.addEventListener('pointerdown', e => { e.preventDefault(); cpad.setPointerCapture(e.pointerId); stickMove(e); });
+  cpad.addEventListener('pointermove', e => { if (cpad.hasPointerCapture(e.pointerId)) stickMove(e); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) cpad.addEventListener(ev, () => { input.vstick = { x: 0, y: 0 }; });
+
+  /* ---------- Écran tactile (souris, pavé tactile, doigt, stylet) ---------- */
+  const touchAt = e => {
+    const r = botC.getBoundingClientRect();
+    input.touch.x = Math.max(0, Math.min(319, Math.floor((e.clientX - r.left) / r.width * 320)));
+    input.touch.y = Math.max(0, Math.min(239, Math.floor((e.clientY - r.top) / r.height * 240)));
+  };
+  botC.addEventListener('pointerdown', e => { e.preventDefault(); botC.setPointerCapture(e.pointerId); touchAt(e); input.touch.down = true; window.focus(); });
+  botC.addEventListener('pointermove', e => { if (input.touch.down) touchAt(e); });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) botC.addEventListener(ev, () => { input.touch.down = false; });
+  topC.addEventListener('pointerdown', () => window.focus());
+
+  /* ---------- Boucle principale ---------- */
+  const FRAME_MS = 1000 / FPS_3DS;
+  let last = performance.now(), acc = 0, frames = 0, fpsT = last, lastPad = null, lastHint = null;
+  const lit = new Map();
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const st = input.poll();
+    for (const el of actEls) { const on = st.pressed.has(el.dataset.act); if (lit.get(el) !== on) { lit.set(el, on); el.classList.toggle('on', on); } }
+    $('nub').style.transform = `translate(${(st.cp.x * 2.2).toFixed(2)}cqw,${(-st.cp.y * 2.2).toFixed(2)}cqw)`;
+    if (input.gamepadName !== lastPad) { lastPad = input.gamepadName; $('padName').textContent = lastPad ? 'Manette détectée : ' + lastPad + '.' : 'Branche une manette USB ou Bluetooth : elle est reconnue toute seule.'; }
+    const hint = running && !paused && !document.hasFocus();
+    if (hint !== lastHint) { lastHint = hint; $('focusHint').classList.toggle('hidden', !hint); }
+
+    if (!running || paused) { last = now; fpsT = now; frames = 0; return; }
+    acc += Math.min(now - last, 250); last = now;
+    let n = 0;
+    try {
+      while (acc >= FRAME_MS && n < 3) { core.frame(st); acc -= FRAME_MS; n++; frames++; }
+    } catch (e) {
+      running = false; syncButtons(); window.rubisError?.(e);
+      overlay('Le cœur d’émulation s’est arrêté', e.message || String(e), [{ label: 'Relancer', fn: () => { core.reset(); running = true; syncButtons(); hideOverlay(); } }, { label: 'Autre fichier', file: true, ghost: true }]);
+      return;
+    }
+    if (n === 3) acc = 0; // l'appareil n'arrive pas à suivre : on ne cumule pas le retard
+    if (now - fpsT >= 1000) { $('fps').textContent = nf(frames * 1000 / (now - fpsT)); frames = 0; fpsT = now; }
+  }
+  requestAnimationFrame(loop);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!settings.pauseHidden || !running) return;
+    if (document.hidden && !paused) { paused = true; autoPaused = true; syncButtons(); }
+    else if (!document.hidden && autoPaused) { paused = false; autoPaused = false; syncButtons(); }
+  });
+
+  /* ---------- Commandes : légende + remappage ---------- */
+  function renderLegend() {
+    const k = c => input.label(input.keymap[c]);
+    const rows = [['A', k('A')], ['B', k('B')], ['X', k('X')], ['Y', k('Y')], ['L', k('L')], ['R', k('R')],
+      ['Start', k('START')], ['Select', k('SELECT')], ['Stick', [k('CPLEFT'), k('CPUP'), k('CPDOWN'), k('CPRIGHT')].join(' ')],
+      ['Croix', [k('DLEFT'), k('DUP'), k('DDOWN'), k('DRIGHT')].join(' ')], ['Home', k('HOME')], ['Pause', k('PAUSE')]];
+    const box = $('keyLegend'); box.textContent = '';
+    for (const [name, key] of rows) {
+      const d = document.createElement('div'), s = document.createElement('span'), kb = document.createElement('kbd');
+      s.textContent = name; kb.textContent = key; d.append(s, kb); box.append(d);
+    }
+  }
+  function renderKeyMap() {
+    const box = $('keyMap'); box.textContent = '';
+    const groups = [...new Set(ACTIONS.map(a => a.group))];
+    for (const gname of groups) {
+      const sec = document.createElement('section'), h = document.createElement('h3'), rows = document.createElement('div');
+      h.textContent = gname; rows.className = 'rows';
+      for (const a of ACTIONS.filter(x => x.group === gname)) {
+        const row = document.createElement('div'), lab = document.createElement('span'), b = document.createElement('button');
+        row.className = 'row'; lab.textContent = a.label; b.className = 'bind'; b.id = 'bind-' + a.id;
+        b.textContent = input.label(input.keymap[a.id]);
+        b.addEventListener('click', () => {
+          document.querySelectorAll('.bind.wait').forEach(x => { x.classList.remove('wait'); });
+          b.classList.add('wait'); b.textContent = 'Appuie sur une touche…';
+          input.startCapture(a.id, () => renderKeyMap());
+        });
+        row.append(lab, b); rows.append(row);
+      }
+      sec.append(h, rows); box.append(sec);
+    }
+  }
+  input.onBindingsChanged = () => { store.set('keys', input.keymap); renderLegend(); if ($('dlgKeys').open) renderKeyMap(); };
+  const openKeys = () => { renderKeyMap(); $('dlgKeys').showModal(); };
+  $('btnKeys').addEventListener('click', openKeys); $('btnKeys2').addEventListener('click', openKeys);
+  $('keysReset').addEventListener('click', () => { input.resetKeys(); toast('Touches par défaut remises.'); });
+  $('dlgKeys').addEventListener('close', () => { input.capture = null; });
+  for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
+
+  /* ---------- Réglages ---------- */
+  function applySettings() {
+    stage.className = 'stage' + (settings.layout !== 'console' ? ' bare lay-' + settings.layout : '') + (settings.filter === 'smooth' ? ' smooth' : '');
+    audio.setVolume(settings.volume / 100);
+    if (core) core.lang = settings.lang;
+    if (game) renderGame(game.info);
+    $('under').textContent = settings.layout === 'top'
+      ? 'Écran du bas masqué : le tactile est indisponible dans cette disposition.'
+      : 'Le clavier suit la position des touches : ça marche aussi en AZERTY.';
+    store.set('settings', settings);
+  }
+  const bindSetting = (id, key, read) => {
+    const el = $(id);
+    if (el.type === 'checkbox') el.checked = settings[key]; else el.value = settings[key];
+    el.addEventListener(el.type === 'range' ? 'input' : 'change', () => { settings[key] = read(el); applySettings(); });
+  };
+  bindSetting('setLayout', 'layout', el => el.value);
+  bindSetting('setFilter', 'filter', el => el.value);
+  bindSetting('setVolume', 'volume', el => +el.value);
+  bindSetting('setLang', 'lang', el => el.value);
+  bindSetting('setPauseHidden', 'pauseHidden', el => el.checked);
+  $('btnSettings').addEventListener('click', () => $('dlgSettings').showModal());
+
+  /* ---------- Ce que l'appareil sait faire (utile pour le futur vrai cœur) ---------- */
+  function capabilities() {
+    let gl2 = false; try { gl2 = !!document.createElement('canvas').getContext('webgl2'); } catch (_) { }
+    let simd = false;
+    try { simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (_) { }
+    const threads = !!(self.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined');
+    const cros = navigator.userAgentData?.platform === 'Chrome OS' || /CrOS/.test(navigator.userAgent);
+    const list = [
+      ['Système', cros ? 'ChromeOS' : (navigator.userAgentData?.platform || 'autre'), null],
+      ['Processeur', (navigator.hardwareConcurrency || '?') + ' cœurs', null],
+      ['Mémoire', navigator.deviceMemory ? '≈ ' + navigator.deviceMemory + ' Go' : 'inconnue', null],
+      ['WebAssembly', typeof WebAssembly === 'object' ? 'oui' : 'non', typeof WebAssembly === 'object'],
+      ['WebAssembly SIMD', simd ? 'oui' : 'non', simd],
+      ['WebGL 2', gl2 ? 'oui' : 'non', gl2],
+      ['WebGPU', 'gpu' in navigator ? 'oui' : 'non', 'gpu' in navigator],
+      ['Threads WebAssembly', threads ? 'oui' : 'non', threads]
+    ];
+    const ul = $('caps'); ul.textContent = '';
+    for (const [k, v, ok] of list) {
+      const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b');
+      a.textContent = k; b.textContent = v; if (ok !== null) b.className = ok ? 'y' : 'n'; li.append(a, b); ul.append(li);
+    }
+    $('capsNote').textContent = threads
+      ? 'Tout est prêt pour un cœur multithread.'
+      : 'Les threads WebAssembly sont coupés dans cet aperçu. Le vrai cœur en aura besoin : la page devra être hébergée avec les en-têtes COOP et COEP.';
+  }
+
+  /* ---------- Démarrage ---------- */
+  applySettings(); renderLegend(); capabilities(); idle();
+  // écran du bas en attente
+  { const g = botC.getContext('2d'); g.fillStyle = '#16171b'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#5b5d66'; g.font = '700 12px Nunito, sans-serif'; g.textAlign = 'center'; g.fillText('Écran tactile', 160, 124); }
+  { const g = topC.getContext('2d'); g.fillStyle = '#0d0d10'; g.fillRect(0, 0, 400, 240); }
+}
+
+</script>
 </body>
 </html>

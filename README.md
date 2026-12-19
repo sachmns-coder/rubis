@@ -6,12 +6,13 @@ Projet personnel, sans lien avec Nintendo.
 ## Où en est le projet
 
 **Prêt**
-- Ouverture des jeux `.3ds` / `.cci` / `.cxi` et des archives `.7z` (LZMA, LZMA2, BCJ), par bouton ou glisser-déposer.
+- Ouverture des jeux `.3ds` / `.cci` / `.cxi` et des archives `.7z` (LZMA, LZMA2, BCJ) et `.zip` (Deflate, ZIP64), par bouton ou glisser-déposer.
 - Lecture du jeu sans le charger en entier en mémoire : titre, icône, éditeur, régions, code produit, chiffrement.
 - Deux écrans (400×240 et 320×240), 4 dispositions, plein écran.
 - Commandes : clavier remappable (AZERTY géré), manette USB/Bluetooth, boutons à l'écran, écran tactile.
 - Boucle à 59,83 images/s, son, pause, sauvegarde rapide d'état.
 - Threads WebAssembly activés sur GitHub Pages grâce à `coi-serviceworker.js`.
+- En cas de bug, une barre rouge s'affiche en bas avec le message et un bouton « Copier le détail » : colle-le à Claude.
 
 **Pas encore**
 - Le vrai moteur d'émulation. Le « cœur démo » (`js/core-demo.js`) teste l'image, le son et les commandes, mais n'exécute pas le jeu.
@@ -19,7 +20,8 @@ Projet personnel, sans lien avec Nintendo.
 ## Mettre en ligne sur GitHub Pages (depuis un Chromebook, sans terminal)
 
 1. Sur github.com, clique sur **New repository**. Nom : `rubis-3ds`. Choisis **Public** : avec un compte gratuit, GitHub Pages ne fonctionne qu'avec un dépôt public. Personne ne trouvera l'adresse si tu ne la donnes pas.
-2. Dans le dépôt vide, clique sur **uploading an existing file**. Décompresse `rubis-3ds.zip`, ouvre le dossier `rubis-3ds` et glisse **son contenu** (pas le dossier lui-même) : `index.html`, `coi-serviceworker.js`, `.nojekyll`, `README.md` et le dossier `js`. Clique sur **Commit changes**.
+2. Dans le dépôt vide, clique sur **uploading an existing file**. Décompresse `rubis-3ds.zip`, ouvre le dossier `rubis-3ds` et glisse **ses fichiers** : `index.html`, `coi-serviceworker.js`, `README.md` (et `.nojekyll`). Clique sur **Commit changes**.
+   - Tout le code est dans `index.html` : il n'y a plus de dossier à envoyer. Si tu avais déjà envoyé un dossier `js`, tu peux le supprimer du dépôt.
    - Le fichier `.nojekyll` est caché dans l'appli Fichiers de ChromeOS : affiche les fichiers cachés (menu ⋮ → *Afficher les fichiers cachés*). S'il manque, le site marche quand même.
 3. Va dans **Settings → Pages**. Sous *Build and deployment*, choisis **Deploy from a branch**, branche `main`, dossier `/ (root)`, puis **Save**.
 4. Une à deux minutes plus tard, le site est à l'adresse `https://TON-PSEUDO.github.io/rubis-3ds/`.
@@ -33,13 +35,12 @@ Pour mettre à jour : ré-uploade les fichiers modifiés de la même façon (ils
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | La page et tout le style |
-| `js/app.js` | Interface : ouverture des fichiers, boucle de jeu, son, réglages |
-| `js/rom.js` | Lecture des ROM (NCSD, NCCH, ExHeader, ExeFS, SMDH) |
-| `js/sevenzip-worker.js` | Décompresseur 7z en JavaScript pur, dans un Web Worker |
-| `js/input.js` | Clavier, manette, boutons à l'écran, tactile |
-| `js/core-demo.js` | Contrat d'un cœur d'émulation + cœur de démonstration |
+| `index.html` | Toute l'application, en un seul fichier |
 | `coi-serviceworker.js` | Ajoute les en-têtes COOP/COEP (threads) sur GitHub Pages |
+
+Dans `index.html`, chaque partie du code commence par un commentaire `/* ===== js/… ===== */` :
+`sevenzip-worker.js` (décompresseur 7z), `rom.js` (lecture des ROM), `input.js` (clavier, manette, tactile),
+`zip.js` (archives .zip), `core-demo.js` (contrat d'un cœur + cœur démo), `app.js` (interface, boucle de jeu, son, réglages).
 
 ## Plan pour le vrai moteur
 
@@ -57,7 +58,7 @@ Pour mettre à jour : ré-uploade les fichiers modifiés de la même façon (ils
 5. Sauvegardes de jeu dans le navigateur (IndexedDB).
 6. Optimiser. Plus tard peut-être : un compilateur ARM → WebAssembly à la volée, pour gagner beaucoup en vitesse.
 
-Le nouveau cœur définira `window.RubisCore` en respectant le contrat décrit en haut de `js/core-demo.js`. L'interface n'aura pas à changer.
+Le nouveau cœur définira `window.RubisCore` en respectant le contrat décrit dans la partie `core-demo.js`. L'interface n'aura pas à changer.
 
 **À quoi s'attendre sur un Chromebook ARM :** avec l'interpréteur, les jeux tourneront nettement moins vite que sur la console, surtout les jeux en 3D. Le but des premières étapes est que les jeux *démarrent* ; la vitesse viendra ensuite.
 
