@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rubis 3DS</title>
+<meta name="claude:search" content="Émulateur 3DS dans le navigateur, pensé pour les Chromebooks. On ouvre un fichier .3ds ou .7z, le jeu s'affiche sur deux écrans dans une console rouge et se joue au clavier, à la manette ou au tactile. Première base avec lecteur de ROM, décompression 7z, remappage des touches et cœur de démonstration, dans l'esprit de Citra ou Azahar en version web.">
+<script src="coi-serviceworker.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2f3f5,#111215);--ink:light-dark(#17181c,#eceef2);--soft:light-dark(#5d616b,#a3a8b3);--card:light-dark(#fff,#1b1d22);--line:light-dark(#e1e3e8,#2a2d34);--red:#d4213d;--red-d:#a3172d;--red-l:#ec4a62;--coal:#25262b;--yel:#ffd23f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+h1,h2,h3{line-height:1.1;margin:0}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{background:var(--red);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px max(16px,calc((100% - 1240px)/2))}
+.brand{display:flex;align-items:center;gap:10px;margin-inline-end:auto}
+.brand svg{width:34px;height:34px;flex:none}
+.brand h1{font-size:26px;font-weight:900;letter-spacing:-.01em}
+.brand span{display:block;font-size:13px;font-weight:700;opacity:.85}
+.tools{display:flex;flex-wrap:wrap;gap:6px}
+.tb{min-height:44px;padding:0 14px;border-radius:12px;border:0;background:rgba(255,255,255,.14);color:#fff;font-weight:800;font-size:15px;display:inline-flex;align-items:center;gap:6px}
+.tb:hover{background:rgba(255,255,255,.24)}
+.tb.primary{background:#fff;color:var(--red-d)}
+.tb.primary:hover{background:var(--yel);color:var(--coal)}
+.tb:disabled{opacity:.45;cursor:default}
+.tb svg{width:18px;height:18px}
+</style>
+<header class="bar">
+  <div class="brand">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3 35 14 29 36H11L5 14Z" fill="#fff"/><path d="M20 3 26 14H14Z M5 14H35L20 36Z" fill="#ffd23f" opacity=".9"/><path d="M14 14 20 36 26 14" fill="none" stroke="#d4213d" stroke-width="1.6"/></svg>
+    <div><h1>Rubis</h1><span>émulateur 3DS pour Chromebook</span></div>
+  </div>
+  <div class="tools">
+    <button class="tb primary" id="btnOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Ouvrir un jeu</button>
+    <button class="tb" id="btnPause" disabled>Pause</button>
+    <button class="tb" id="btnReset" disabled>Réinitialiser</button>
+    <button class="tb" id="btnSave" disabled title="Sauvegarde rapide de l’état">Sauver l’état</button>
+    <button class="tb" id="btnLoad" disabled title="Recharger la sauvegarde rapide">Charger l’état</button>
+    <button class="tb" id="btnFull">Plein écran</button>
+    <button class="tb" id="btnKeys">Commandes</button>
+    <button class="tb" id="btnSettings">Réglages</button>
+  </div>
+  <input type="file" id="fileInput" accept=".3ds,.cci,.cxi,.7z" hidden>
+</header>
+
+<style>
+.wrap{max-width:1240px;margin:0 auto;padding:20px 16px 40px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+@media(max-width:960px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.play{display:grid;justify-items:center;gap:10px}
+.stage{--avail:calc(100dvh - 150px);width:100%;display:grid;place-items:center;border-radius:20px}
+.stage:fullscreen{--avail:100dvh;background:#0a0a0c;border-radius:0}
+.console{container-type:inline-size;width:min(100%,640px,calc(var(--avail) / 1.25));display:flex;flex-direction:column;align-items:center;filter:drop-shadow(0 18px 30px rgba(80,0,15,.28))}
+.lid,.base{width:100%;background:linear-gradient(180deg,var(--red-l),var(--red) 30%,var(--red-d));position:relative}
+.lid{border-radius:6cqw 6cqw 1.5cqw 1.5cqw;padding:4cqw 4cqw 3.5cqw}
+.hinge{width:92%;height:3.2cqw;background:linear-gradient(180deg,#7d1022,#b81a33 50%,#7d1022);border-radius:1cqw}
+.base{border-radius:1.5cqw 1.5cqw 7cqw 7cqw;padding:3.4cqw 3cqw 4.5cqw;display:grid;grid-template-columns:1fr 64.4cqw 1fr;align-items:start}
+.bezel{background:#101114;border-radius:2.4cqw;padding:2.6cqw;position:relative;box-shadow:inset 0 0 0 .4cqw #000}
+.lid .bezel{padding:2.2cqw 9cqw}
+canvas.screen{display:block;width:100%;height:auto;background:#000;image-rendering:pixelated;touch-action:none}
+.smooth canvas.screen{image-rendering:auto}
+#top{aspect-ratio:5/3}
+#bottom{aspect-ratio:4/3;cursor:crosshair}
+.led{position:absolute;inset-inline-start:2.4cqw;top:50%;width:1.2cqw;height:1.2cqw;border-radius:50%;background:#3a3b40}
+.led.on{background:#4de38a;box-shadow:0 0 1.5cqw #4de38a}
+</style>
+<main class="wrap">
+<section class="play" aria-label="Console">
+  <div class="stage" id="stage">
+    <div class="console" id="console">
+      <div class="lid">
+        <div class="bezel"><span class="led" id="led"></span>
+          <canvas class="screen" id="top" width="400" height="240" aria-label="Écran du haut"></canvas>
+          <div class="overlay" id="overlay">
+            <div class="ov-box">
+              <p class="ov-title" id="ovTitle">Aucun jeu chargé</p>
+              <p class="ov-text" id="ovText">Ouvre un fichier .3ds ou .7z, ou glisse-le sur la page.</p>
+              <div class="progress hidden" id="progress"><i id="progBar"></i></div>
+              <div class="ov-actions" id="ovActions"></div>
+            </div>
+          </div>
+          <button class="focus-hint hidden" id="focusHint">Clique ici pour jouer au clavier</button>
+        </div>
+      </div>
+      <div class="hinge"></div>
+      <div class="base">
+        <div class="shoulder sl"><button class="sh" data-act="ZL">ZL</button><button class="sh" data-act="L">L</button></div>
+        <div class="shoulder sr"><button class="sh" data-act="R">R</button><button class="sh" data-act="ZR">ZR</button></div>
+        <div class="side-l">
+          <div class="cpad" id="cpad" aria-label="Stick circulaire"><div class="nub" id="nub"></div></div>
+          <div class="dpad">
+            <button data-act="DUP" class="du" aria-label="Haut"></button><button data-act="DLEFT" class="dl" aria-label="Gauche"></button>
+            <button data-act="DRIGHT" class="dr" aria-label="Droite"></button><button data-act="DDOWN" class="dd" aria-label="Bas"></button>
+          </div>
+        </div>
+        <div class="bezel bot"><canvas class="screen" id="bottom" width="320" height="240" aria-label="Écran tactile du bas"></canvas></div>
+        <div class="side-r">
+          <div class="cstick" data-act="CS" aria-hidden="true"></div>
+          <div class="abxy">
+            <button data-act="X" class="bx">X</button><button data-act="Y" class="by">Y</button>
+            <button data-act="A" class="ba">A</button><button data-act="B" class="bb">B</button>
+          </div>
+        </div>
+        <div class="sys"><button data-act="SELECT">SELECT</button><button data-act="HOME" class="home" aria-label="Home"></button><button data-act="START">START</button></div>
+      </div>
+    </div>
+  </div>
+  <p class="under" id="under">Le clavier suit la position des touches : ça marche aussi en AZERTY.</p>
+</section>
+
+<style>
+.overlay{position:absolute;inset:2.2cqw 9cqw;display:grid;place-items:center;background:rgba(10,10,14,.82);color:#fff;text-align:center;padding:3cqw;border-radius:.6cqw}
+.ov-box{display:grid;gap:8px;justify-items:center;max-width:90%}
+.ov-title{margin:0;font-weight:900;font-size:clamp(16px,4.2cqw,26px);line-height:1.1}
+.ov-text{margin:0;font-size:clamp(13px,2.5cqw,16px);opacity:.85}
+.ov-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:4px}
+.pill{min-height:44px;padding:0 16px;border-radius:999px;border:0;background:var(--yel);color:var(--coal);font-weight:800}
+.pill.ghost{background:rgba(255,255,255,.14);color:#fff}
+.progress{width:min(320px,80%);height:10px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden}
+.progress i{display:block;height:100%;width:0;background:var(--yel);transition:width .15s}
+.focus-hint{position:absolute;left:50%;bottom:4cqw;transform:translateX(-50%);min-height:40px;padding:0 16px;border-radius:999px;border:0;background:var(--yel);color:var(--coal);font-weight:800;font-size:clamp(13px,2.4cqw,15px);box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.shoulder{position:absolute;top:-1.2cqw;display:flex;gap:1cqw}
+.sl{inset-inline-start:3cqw}.sr{inset-inline-end:3cqw}
+.sh{height:4.4cqw;min-width:9cqw;padding:0 1.6cqw;border:0;border-radius:2cqw 2cqw .6cqw .6cqw;background:#2b2c31;color:#e8e8ea;font-weight:900;font-size:clamp(9px,2cqw,13px)}
+.side-l,.side-r{display:grid;justify-items:center;gap:3cqw;padding-top:4cqw}
+.cpad{width:13.5cqw;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 50% 45%,#47484e,#1e1f23 70%);display:grid;place-items:center;touch-action:none;cursor:grab;box-shadow:inset 0 0 0 .5cqw #17181b}
+.nub{width:9cqw;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 35%,#6b6c73,#34353a 70%);box-shadow:0 .4cqw .8cqw rgba(0,0,0,.5);pointer-events:none}
+.dpad{width:12.5cqw;aspect-ratio:1;position:relative}
+.dpad button{position:absolute;width:33.4%;height:33.4%;border:0;background:#2b2c31;padding:0}
+.dpad .du{left:33.3%;top:0;border-radius:.8cqw .8cqw 0 0}.dpad .dd{left:33.3%;bottom:0;border-radius:0 0 .8cqw .8cqw}
+.dpad .dl{left:0;top:33.3%;border-radius:.8cqw 0 0 .8cqw}.dpad .dr{right:0;top:33.3%;border-radius:0 .8cqw .8cqw 0}
+.dpad::after{content:"";position:absolute;left:33.3%;top:33.3%;width:33.4%;height:33.4%;background:#2b2c31}
+.cstick{width:3.4cqw;aspect-ratio:1;border-radius:50%;background:#2b2c31;justify-self:end;margin-inline-end:1cqw}
+.abxy{width:14cqw;aspect-ratio:1;position:relative}
+.abxy button{position:absolute;width:5.2cqw;aspect-ratio:1;border-radius:50%;border:0;background:#2b2c31;color:#f1f1f3;font-weight:900;font-size:clamp(9px,2.3cqw,15px);padding:0;box-shadow:0 .4cqw 0 #141417}
+.bx{left:50%;top:0;transform:translateX(-50%)}.bb{left:50%;bottom:0;transform:translateX(-50%)}
+.by{left:0;top:50%;transform:translateY(-50%)}.ba{right:0;top:50%;transform:translateY(-50%)}
+.sys{grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:5cqw;margin-top:3cqw}
+.sys button{border:0;background:#2b2c31;color:#e8e8ea;border-radius:99px;font-weight:900;font-size:clamp(8px,1.7cqw,11px);letter-spacing:.04em;padding:.9cqw 2.6cqw}
+.sys .home{width:5cqw;aspect-ratio:1;padding:0;border-radius:50%;background:#e9e9ec}
+.base [data-act].on,.base [data-act]:active{background:var(--yel)!important;color:var(--coal)!important}
+.under{margin:0;color:var(--soft);font-size:14px;text-align:center}
+/* dispositions sans boîtier */
+.bare .console{filter:none}
+.bare .lid,.bare .base{background:none;padding:0;border-radius:0}
+.bare .hinge,.bare .shoulder,.bare .side-l,.bare .side-r,.bare .sys,.bare .led{display:none}
+.bare .bezel{padding:0;border-radius:6px;box-shadow:none;background:#000}
+.bare .base{display:flex;justify-content:center}
+.bare .overlay{inset:0}
+.lay-stack .console{width:min(100%,920px,calc((var(--avail) - 12px) / 1.2));gap:12px}
+.lay-stack .bezel.bot{width:80%}
+.lay-side .console{flex-direction:row;align-items:center;gap:12px;width:min(100%,calc(var(--avail) / .6 * 1.8))}
+.lay-side .lid{flex:400}.lay-side .base{flex:320}.lay-side .bezel.bot{width:100%}
+.lay-top .console{width:min(100%,calc(var(--avail) / .6))}
+.lay-top .base{display:none}
+</style>
+
+<aside class="side" aria-label="Informations">
+  <style>
+  .side{display:grid;gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+  .card h2{font-size:18px;font-weight:900;margin-bottom:10px}
+  .game{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:center}
+  .game canvas{width:72px;height:72px;border-radius:14px;image-rendering:pixelated;background:var(--line)}
+  .game h3{font-size:19px;font-weight:900}
+  .game p{margin:2px 0 0;color:var(--soft);font-size:14px}
+  .facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:14px 0 0;font-size:14px}
+  .facts dt{color:var(--soft)}.facts dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+  .badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .badge{font-size:13px;font-weight:800;padding:3px 10px;border-radius:99px;background:var(--line)}
+  .badge.ok{background:light-dark(#d6f5e1,#163d25);color:light-dark(#0f5c2e,#8ce4ad)}
+  .badge.bad{background:light-dark(#ffe0e4,#4a1520);color:light-dark(#9b1027,#ff9aab)}
+  .badge.info{background:light-dark(#fff1c2,#43380f);color:light-dark(#6b4e00,#ffd970)}
+  .warn{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:light-dark(#fff1c2,#3a300c);font-size:14px}
+  .drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;color:var(--soft);font-size:15px}
+  .drop b{color:var(--ink)}
+  .keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;font-size:14px}
+  .keys div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:3px 0}
+  kbd{font:800 13px/1 Nunito,system-ui,sans-serif;background:var(--bg);border:1px solid var(--line);border-bottom-width:3px;border-radius:7px;padding:4px 7px;white-space:nowrap}
+  .caps{display:grid;gap:6px;font-size:14px;margin:0;padding:0;list-style:none}
+  .caps li{display:flex;justify-content:space-between;gap:10px}
+  .caps b.y{color:light-dark(#0f7a3c,#6fe09c)}.caps b.n{color:light-dark(#b3122c,#ff8a9c)}
+  .stat{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .stat strong{font-size:34px;font-weight:900;line-height:1}
+  .stat span{color:var(--soft);font-size:14px}
+  .muted{color:var(--soft);font-size:14px;margin:8px 0 0}
+  .linkbtn{border:0;background:none;padding:0;color:var(--red);font-weight:800;text-decoration:underline;min-height:0}
+  </style>
+  <div class="card" id="gameCard">
+    <h2>Jeu</h2>
+    <div class="drop" id="dropHint"><b>Glisse un fichier .3ds ou .7z ici</b><br>ou utilise « Ouvrir un jeu ». Le fichier reste sur ton Chromebook : rien n’est envoyé.</div>
+    <div id="gameInfo" class="hidden"></div>
+  </div>
+  <div class="card">
+    <h2>Cœur d’émulation</h2>
+    <div class="stat"><strong id="fps">—</strong><span>images/s (cible 59,83)</span></div>
+    <p class="muted" id="coreName">Cœur démo : il teste l’image, le son et les commandes, il n’exécute pas encore le jeu.</p>
+  </div>
+  <div class="card">
+    <h2>Touches</h2>
+    <div class="keys" id="keyLegend"></div>
+    <p class="muted"><span id="padName">Branche une manette USB ou Bluetooth : elle est reconnue toute seule.</span> <button class="linkbtn" id="btnKeys2">Changer les touches</button></p>
+  </div>
+  <div class="card">
+    <h2>Cet appareil</h2>
+    <ul class="caps" id="caps"></ul>
+    <p class="muted" id="capsNote"></p>
+  </div>
+</aside>
+</main>
+
+<style>
+footer{border-top:1px solid var(--line);padding:18px max(16px,calc((100% - 1240px)/2));color:var(--soft);font-size:14px}
+footer p{margin:0;max-width:80ch}
+.dropzone{position:fixed;inset:0;z-index:50;background:rgba(212,33,61,.88);color:#fff;display:grid;place-items:center;font-size:clamp(22px,4vw,40px);font-weight:900;text-align:center;padding:20px}
+dialog{border:0;border-radius:20px;padding:0;background:var(--card);color:var(--ink);width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 40px)}
+dialog::backdrop{background:rgba(10,10,14,.6)}
+.dlg{padding:20px;display:grid;gap:14px}
+.dlg header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.dlg h2{font-size:22px;font-weight:900}
+.x{width:44px;height:44px;border-radius:12px;border:0;background:var(--bg);font-size:22px;font-weight:800}
+.map{display:grid;gap:14px}
+.map h3{font-size:15px;font-weight:900;color:var(--soft);margin-bottom:6px}
+.map .rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 28px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid var(--line)}
+.bind{min-width:120px;min-height:40px;border-radius:10px;border:1px solid var(--line);border-bottom-width:3px;background:var(--bg);font-weight:800}
+.bind.wait{background:var(--yel);color:var(--coal);border-color:var(--yel)}
+.dlg-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:800}
+.btn.main{background:var(--red);color:#fff;border-color:var(--red)}
+.field{display:grid;gap:6px}
+.field label{font-weight:800}
+.field select,.field input[type=range]{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px}
+.check{display:flex;align-items:center;gap:10px;font-weight:700;min-height:44px}
+.check input{width:22px;height:22px;accent-color:var(--red)}
+.list{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.list button{width:100%;text-align:start;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:8px 12px;font-weight:700;display:flex;justify-content:space-between;gap:10px}
+.list button span{color:var(--soft);font-weight:600;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;background:var(--coal);color:#fff;padding:12px 18px;border-radius:14px;font-weight:700;max-width:calc(100% - 24px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+</style>
+<footer>
+  <p>Rubis ne contient aucun jeu, aucun fichier système et aucune clé. Utilise uniquement des copies de jeux que tu possèdes, extraites de ta propre console. Projet indépendant, sans lien avec Nintendo.</p>
+</footer>
+
+<div class="dropzone hidden" id="dropzone">Lâche ton fichier .3ds ou .7z</div>
+<div class="toast hidden" id="toast" role="status"></div>
+
+<dialog id="dlgKeys">
+  <div class="dlg">
+    <header><h2>Commandes</h2><button class="x" data-close aria-label="Fermer">×</button></header>
+    <p class="muted" style="margin:0">Clique sur une touche puis appuie sur la nouvelle. Échap annule. La manette suit la disposition Nintendo : bouton du bas = B, bouton de droite = A.</p>
+    <div class="map" id="keyMap"></div>
+    <div class="dlg-foot"><button class="btn" id="keysReset">Touches par défaut</button><button class="btn main" data-close>Terminé</button></div>
+  </div>
+</dialog>
+
+<dialog id="dlgSettings">
+  <div class="dlg">
+    <header><h2>Réglages</h2><button class="x" data-close aria-label="Fermer">×</button></header>
+    <div class="field"><label for="setLayout">Disposition des écrans</label>
+      <select id="setLayout">
+        <option value="console">Console (boutons tactiles visibles)</option>
+        <option value="stack">Écrans empilés, grands</option>
+        <option value="side">Écrans côte à côte (idéal en paysage)</option>
+        <option value="top">Écran du haut seul</option>
+      </select></div>
+    <div class="field"><label for="setFilter">Rendu de l’image</label>
+      <select id="setFilter"><option value="pixel">Pixels nets</option><option value="smooth">Lissé</option></select></div>
+    <div class="field"><label for="setVolume">Volume</label><input type="range" id="setVolume" min="0" max="100" step="5"></div>
+    <div class="field"><label for="setLang">Langue des titres de jeux</label>
+      <select id="setLang"><option value="fr">Français</option><option value="en">Anglais</option><option value="es">Espagnol</option><option value="de">Allemand</option><option value="it">Italien</option><option value="ja">Japonais</option></select></div>
+    <label class="check"><input type="checkbox" id="setPauseHidden"> Mettre en pause quand l’onglet est caché (économise la batterie)</label>
+    <div class="dlg-foot"><button class="btn main" data-close>Terminé</button></div>
+  </div>
+</dialog>
+
+<dialog id="dlgPick">
+  <div class="dlg">
+    <header><h2>Quel jeu ouvrir ?</h2><button class="x" data-close aria-label="Fermer">×</button></header>
+    <p class="muted" style="margin:0" id="pickText">Cette archive contient plusieurs jeux.</p>
+    <ul class="list" id="pickList"></ul>
+  </div>
+</dialog>
+
+<script src="js/rom.js"></script>
+<script src="js/input.js"></script>
+<script src="js/core-demo.js"></script>
+<!-- Le futur vrai cœur se chargera ici : il définira window.RubisCore. Sans lui, le cœur démo est utilisé. -->
+<script src="js/app.js"></script>
+</body>
+</html>
